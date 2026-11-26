@@ -1,28 +1,29 @@
 {% extends "base.html" %}
 
-{% block title %}Trang chủ - TL Logistics{% endblock %}
+{% block title %}Trang chủ - NT Logistics{% endblock %}
 
 {% block content %}
-{% set _profile = (user.profile if (user and user.profile) else {}) %}
-{% set _display_name = _profile.full_name or (user.email.split('@')[0] if (user and user.email) else 'Tài khoản') %}
+{% set _is_logged_in = (user is defined and user is not none and user.get('id')) %}
+{% set _profile = (user.get('profile') if _is_logged_in else {}) or {} %}
+{% set _display_name = _profile.get('full_name') or (user.get('email', '').split('@')[0] if _is_logged_in else 'Tài khoản') %}
 
 <div x-data="homeApp()">
     <!-- 1. HEADER VÀNG CHỦ ĐẠO -->
     <div class="bg-[#FFD400] pt-5 pb-16 px-4 rounded-b-[32px] relative overflow-hidden">
-        <!-- Hàng trên cùng: Logo TL Logistics bên trái + Nút Đăng nhập / Tài khoản bên phải -->
+        <!-- Hàng trên cùng: Logo NT Logistics bên trái + Nút Đăng nhập / Tài khoản bên phải -->
         <div class="flex items-center justify-between relative z-20">
             <a href="/" class="inline-flex items-center gap-2">
                 <img src="/static/logo-nt-app.png" alt="NT Logistics" class="h-10 w-10 rounded-xl object-contain shadow-xs">
                 <span class="text-base font-black tracking-tight text-[#1A2536]">NT Logistics</span>
             </a>
 
-            {% if user %}
+            {% if _is_logged_in %}
             <a href="/settings"
-               class="inline-flex items-center gap-2 bg-white/90 backdrop-blur-xs text-[#1A2536] pl-2.5 pr-3 py-1.5 rounded-full shadow-xs border border-white">
+               class="inline-flex items-center gap-2 bg-white/95 backdrop-blur-xs text-[#1A2536] pl-2 pr-3 py-1.5 rounded-full shadow-xs border border-white active:scale-95 transition">
                 <span class="w-6 h-6 rounded-full bg-[#1A2536] text-[#FFD400] text-xs font-bold flex items-center justify-center shrink-0">
                     {{ _display_name[0] | upper }}
                 </span>
-                <span class="text-xs font-bold max-w-[120px] truncate">
+                <span class="text-xs font-bold max-w-[125px] truncate">
                     {{ _display_name }}
                 </span>
             </a>
@@ -37,15 +38,28 @@
             {% endif %}
         </div>
 
-        <!-- Slogan bên trái & Nhân viên giao hàng hòa trộn trực tiếp vào nền vàng bên phải -->
+        <!-- Lời chào mừng khi đã đăng nhập / Slogan khi chưa đăng nhập -->
         <div class="mt-4 flex items-center justify-between relative z-10 min-h-[115px]">
-            <div class="max-w-[58%] z-10">
+            <div class="max-w-[60%] z-10">
+                {% if _is_logged_in %}
+                <span class="inline-flex items-center gap-1.5 bg-[#1A2536]/10 text-[#1A2536] text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                    Xin chào trở lại
+                </span>
+                <h1 class="text-[20px] font-extrabold text-[#1A2536] leading-snug truncate">
+                    {{ _display_name }}
+                </h1>
+                <p class="text-xs font-medium text-[#1A2536]/80 mt-1">
+                    Chúc Shop một ngày bùng nổ đơn hàng!
+                </p>
+                {% else %}
                 <h1 class="text-[22px] font-extrabold text-[#1A2536] leading-tight">
                     Tất cả trong tầm tay
                 </h1>
                 <p class="text-sm font-medium text-[#1A2536]/85 mt-1">
                     Giao hàng nhanh chóng cùng NT Logistics
                 </p>
+                {% endif %}
             </div>
 
             <!-- Nhân vật tách nền tự động với mix-blend-multiply -->
@@ -186,23 +200,44 @@
         </div>
     </div>
 
-    <!-- 5. BANNER QUẢNG BÁ DỊCH VỤ -->
+    <!-- 5. BANNER QUẢNG BÁ DỊCH VỤ (CẤU HÌNH ĐỘNG TỪ ADMIN) -->
+    {% if pricing is defined and pricing and pricing.promo_is_active %}
     <div class="px-4 mt-3.5">
         <div class="bg-gradient-to-r from-[#FFD400] via-[#ffe047] to-[#fff199] rounded-2xl p-4 flex items-center justify-between shadow-2xs">
             <div>
-                <span class="inline-block bg-[#1A2536] text-[#FFD400] text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
-                    Ưu đãi khách mới
+                <span class="inline-block bg-[#1A2536] text-[#FFD400] text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase">
+                    {{ pricing.promo_badge or 'Ưu đãi' }}
                 </span>
-                <h3 class="text-sm font-extrabold text-[#1A2536] mt-1.5">Đồng giá nội tỉnh chỉ từ 15.000đ</h3>
-                <p class="text-[11px] text-[#1A2536]/80 mt-0.5">Miễn phí thu hộ COD & hoàn hàng nhanh</p>
+                <h3 class="text-sm font-extrabold text-[#1A2536] mt-1.5">{{ pricing.promo_title }}</h3>
+                <p class="text-[11px] text-[#1A2536]/80 mt-0.5">{{ pricing.promo_desc }}</p>
             </div>
             <div class="w-12 h-12 rounded-full bg-white/60 flex items-center justify-center shrink-0">
+                {% if pricing.promo_icon == 'gift' %}
+                <svg class="w-6 h-6 text-[#1A2536]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 12V8H4v4m16 0v8a2 2 0 01-2 2H6a2 2 0 01-2-2v-8m16 0H4m12-4V4a1 1 0 00-1-1H9a1 1 0 00-1 1v4h8z"/>
+                </svg>
+                {% elif pricing.promo_icon == 'star' %}
+                <svg class="w-6 h-6 text-[#1A2536]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.907c.961 0 1.36 1.246.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.772-.564-.373-1.81.588-1.81h4.906a1 1 0 00.95-.69l1.519-4.674z"/>
+                </svg>
+                {% elif pricing.promo_icon == 'truck' %}
+                <svg class="w-6 h-6 text-[#1A2536]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zm11 0a2 2 0 11-4 0 2 2 0 014 0zm-2-4h2a2 2 0 002-2V8a2 2 0 00-2-2h-3M3 7h10v8H3V7z"/>
+                </svg>
+                {% elif pricing.promo_icon == 'tag' %}
+                <svg class="w-6 h-6 text-[#1A2536]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M6 20l6.5-6.5M10 3h7a2 2 0 012 2v7a2 2 0 01-.586 1.414l-12 12a2 2 0 01-2.828 0l-7-7a2 2 0 010-2.828l12-12A2 2 0 0110 3z"/>
+                </svg>
+                {% else %}
+                <!-- Mặc định: lightning -->
                 <svg class="w-6 h-6 text-[#1A2536]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                 </svg>
+                {% endif %}
             </div>
         </div>
     </div>
+    {% endif %}
 
     <!-- MODAL HIỂN THỊ KẾT QUẢ TRA CỨU VẬN ĐƠN CÔNG KHAI -->
     <div x-show="showTrackModal" x-cloak

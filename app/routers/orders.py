@@ -3,12 +3,15 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
-from app.database import supabase_admin
+from app.cache import get_or_set
+from app.database import supabase_admin, supabase
 from app.dependencies import get_current_user
 from app.services.nhattin import nhattin_service
+from app.services.push_notify import notify_user_bill_event
 
 router = APIRouter()
 templates = Jinja2Templates(directory="templates")
@@ -64,7 +67,7 @@ def _load_status_catalog() -> List[Dict[str, Any]]:
     return fallback
 
 
-def _load_master_catalogs() -> Dict[str, List[Dict[str, Any]]]:
+def _fetch_master_catalogs() -> Dict[str, List[Dict[str, Any]]]:
     """Đọc danh mục master_services, master_payment_methods, master_cargo_types từ Supabase."""
     services = [
         {"service_id": 90, "service_code": "CPN", "name": "Giao hàng nhanh (CPN)", "description": "Chuyển phát nhanh tiêu chuẩn toàn quốc"},
@@ -103,7 +106,12 @@ def _load_master_catalogs() -> Dict[str, List[Dict[str, Any]]]:
         "payment_methods": payments,
         "cargo_types": cargos,
     }
-
+def _load_master_catalogs() -> dict:
+    return get_or_set(
+        key="master_catalogs",
+        ttl_seconds=300,
+        loader=_fetch_master_catalogs,  # Tên hàm cũ đang gọi supabase lấy services, payment_methods, cargo_types
+    )
 
 class FeeQuotePayload(BaseModel):
     s_province_code: str = Field(..., min_length=1)
@@ -220,10 +228,14 @@ async def create_order_page(request: Request, user: dict = Depends(get_current_u
         },
     )
 
-
 # ==========================================
 # API VẬN ĐƠN
 # ==========================================
+
+def _is_admin_user(user: dict) -> bool:
+    profile = user.get("profile") or {}
+    return str(profile.get("role") or "").lower() == "admin"
+
 
 @router.post("/api/orders/calculate-fee")
 async def calculate_order_fee(payload: FeeQuotePayload, user: dict = Depends(get_current_user)):
@@ -240,7 +252,7 @@ async def calculate_order_fee(payload: FeeQuotePayload, user: dict = Depends(get
 
 
 @router.get("/api/orders")
-async def list_orders(
+def list_orders(
     group: str = Query(default="all"),
     q: str = Query(default=""),
     limit: int = Query(default=50, ge=1, le=200),
@@ -248,18 +260,17 @@ async def list_orders(
     user: dict = Depends(get_current_user),
 ):
     owner_id = _resolve_owner_id(user)
+    is_admin = _is_admin_user(user)
     statuses = _load_status_catalog()
     status_group_by_id = {int(s["status_id"]): s["group_key"] for s in statuses}
 
-    # Bộ đếm theo từng nhóm trạng thái của master_bill_statuses
+    # 1. Bộ đếm theo từng nhóm trạng thái (Sửa dùng supabase_admin + hỗ trợ is_admin)
     counts = {"all": 0, "pending": 0, "processing": 0, "delivered": 0, "returned": 0, "cancelled": 0}
     try:
-        all_rows = (
-            supabase_admin.table("bills")
-            .select("status_id")
-            .eq("owner_id", owner_id)
-            .execute()
-        )
+        count_query = supabase_admin.table("bills").select("status_id")
+        if not is_admin:
+            count_query = count_query.eq("owner_id", owner_id)
+        all_rows = count_query.execute()
         for r in (all_rows.data or []):
             counts["all"] += 1
             gk = status_group_by_id.get(int(r.get("status_id") or 2), "pending")
@@ -268,12 +279,19 @@ async def list_orders(
     except Exception:
         pass
 
+    # 2. Gộp truy vấn bills + bill_fees trong 1 lần gọi & chỉ lấy cột cần thiết
     query = (
         supabase_admin.table("bills")
-        .select("*")
-        .eq("owner_id", owner_id)
+        .select(
+            "id, bill_code, ref_code, owner_id, status_id, status_desc, "
+            "r_name, r_phone, r_address, r_ward_name, r_province_name, "
+            "cargo_content, weight, service_id, cod_amount, created_at, "
+            "bill_fees(total_fee, main_fee, cod_fee, insurr_fee, other_fee)"
+        )
         .order("created_at", desc=True)
     )
+    if not is_admin:
+        query = query.eq("owner_id", owner_id)
 
     if group in STATUS_GROUP_MAP:
         query = query.in_("status_id", STATUS_GROUP_MAP[group])
@@ -291,27 +309,15 @@ async def list_orders(
     res = query.range(offset, offset + limit - 1).execute()
     bills = res.data or []
 
-    # Ghép thêm chi tiết phí từ bảng bill_fees
-    bill_ids = [str(b["id"]) for b in bills]
-    fee_map: Dict[str, Dict[str, Any]] = {}
-    if bill_ids:
-        try:
-            fees_res = (
-                supabase_admin.table("bill_fees")
-                .select("*")
-                .in_("bill_id", bill_ids)
-                .execute()
-            )
-            for f in (fees_res.data or []):
-                fee_map[str(f["bill_id"])] = f
-        except Exception:
-            pass
-
+    default_fee = {"total_fee": 0, "main_fee": 0, "cod_fee": 0, "insurr_fee": 0, "other_fee": 0}
     for b in bills:
-        b["fees"] = fee_map.get(
-            str(b["id"]),
-            {"total_fee": 0, "main_fee": 0, "cod_fee": 0, "insurr_fee": 0, "other_fee": 0},
-        )
+        bf = b.pop("bill_fees", None)
+        if isinstance(bf, list):
+            b["fees"] = bf[0] if bf else default_fee
+        elif isinstance(bf, dict):
+            b["fees"] = bf
+        else:
+            b["fees"] = default_fee
         b["group_key"] = status_group_by_id.get(int(b.get("status_id") or 2), "pending")
 
     return {
@@ -321,17 +327,15 @@ async def list_orders(
 
 
 @router.get("/api/orders/{bill_uuid}")
-async def get_order_detail(bill_uuid: str, user: dict = Depends(get_current_user)):
+def get_order_detail(bill_uuid: str, user: dict = Depends(get_current_user)):
     owner_id = _resolve_owner_id(user)
+    is_admin = _is_admin_user(user)
 
-    bill_res = (
-        supabase_admin.table("bills")
-        .select("*")
-        .eq("id", bill_uuid)
-        .eq("owner_id", owner_id)
-        .limit(1)
-        .execute()
-    )
+    bill_query = supabase_admin.table("bills").select("*").eq("id", bill_uuid)
+    if not is_admin:
+        bill_query = bill_query.eq("owner_id", owner_id)
+
+    bill_res = bill_query.limit(1).execute()
     if not bill_res.data:
         raise HTTPException(status_code=404, detail="Không tìm thấy vận đơn.")
 
@@ -371,8 +375,6 @@ async def get_order_detail(bill_uuid: str, user: dict = Depends(get_current_user
         "fees": fees,
         "histories": hist_res.data or [],
     }
-
-
 @router.post("/api/orders")
 async def create_order(payload: CreateBillPayload, user: dict = Depends(get_current_user)):
     owner_id = _resolve_owner_id(user)
@@ -587,6 +589,17 @@ async def create_order(payload: CreateBillPayload, user: dict = Depends(get_curr
         except Exception:
             pass
 
+    # 5. Gửi thông báo In-app & Web Push
+    if not is_draft:
+        notify_user_bill_event(
+            user_id=owner_id,
+            title=f"Tạo đơn thành công: {nt_res['bill_code']}",
+            body=f"Người nhận: {payload.r_name.strip()} ({payload.r_province_name.strip()}) • COD: {payload.cod_amount:,.0f}đ",
+            bill_code=nt_res["bill_code"],
+            bill_id=bill_uuid,
+            url="/waybills",
+        )
+
     return {
         "ok": True,
         "bill": bill_row,
@@ -596,8 +609,121 @@ async def create_order(payload: CreateBillPayload, user: dict = Depends(get_curr
     }
 
 
+# ==========================================
+# CẬP NHẬT VẬN ĐƠN
+# ==========================================
+
+class UpdateBillPayload(BaseModel):
+    r_name: Optional[str] = None
+    r_phone: Optional[str] = None
+    r_address: Optional[str] = None
+    cod_amount: Optional[float] = None
+    cargo_content: Optional[str] = None
+    weight_gram: Optional[int] = None
+    note: Optional[str] = None
+
+
+@router.put("/api/orders/{bill_id}")
+async def update_order(
+    bill_id: str,
+    payload: UpdateBillPayload,
+    user: dict = Depends(get_current_user),
+):
+    profile = user.get("profile") or {}
+    owner_id = str(profile.get("owner_id") or user["id"])
+    is_admin = str(profile.get("role") or "").lower() == "admin"
+
+    query = supabase_admin.table("bills").select("*").eq("id", bill_id)
+    if not is_admin:
+        query = query.eq("owner_id", owner_id)
+    bill_res = query.limit(1).execute()
+    if not bill_res.data:
+        raise HTTPException(status_code=404, detail="Không tìm thấy vận đơn.")
+
+    bill = bill_res.data[0]
+    if int(bill.get("status_id") or 0) not in (1, 2, 12, 17):
+        raise HTTPException(
+            status_code=400,
+            detail="Chỉ được phép sửa vận đơn khi chưa bàn giao cho bưu tá lấy hàng.",
+        )
+
+    updates: Dict[str, Any] = {}
+    changed_labels: List[str] = []
+
+    if payload.r_name is not None and payload.r_name.strip() != bill.get("r_name"):
+        updates["r_name"] = payload.r_name.strip()
+        changed_labels.append("tên người nhận")
+    if payload.r_phone is not None:
+        clean_p = _clean_phone(payload.r_phone)
+        if not VN_PHONE_RE.match(clean_p):
+            raise HTTPException(status_code=400, detail="Số điện thoại người nhận không hợp lệ.")
+        if clean_p != bill.get("r_phone"):
+            updates["r_phone"] = clean_p
+            changed_labels.append("SĐT nhận")
+    if payload.r_address is not None and payload.r_address.strip() != bill.get("r_address"):
+        updates["r_address"] = payload.r_address.strip()
+        changed_labels.append("địa chỉ nhận")
+    if payload.cod_amount is not None and float(payload.cod_amount) != float(bill.get("cod_amount") or 0):
+        updates["cod_amount"] = float(payload.cod_amount)
+        changed_labels.append(f"COD ({payload.cod_amount:,.0f}đ)")
+    if payload.cargo_content is not None and payload.cargo_content.strip() != bill.get("cargo_content"):
+        updates["cargo_content"] = payload.cargo_content.strip()
+        changed_labels.append("tên hàng hóa")
+    if payload.weight_gram is not None and payload.weight_gram > 0:
+        new_kg = round(payload.weight_gram / 1000, 3)
+        if new_kg != float(bill.get("weight") or 0):
+            updates["weight"] = new_kg
+            changed_labels.append(f"khối lượng ({new_kg}kg)")
+    if payload.note is not None and payload.note.strip() != (bill.get("note") or ""):
+        updates["note"] = payload.note.strip()
+        changed_labels.append("ghi chú")
+
+    if not updates:
+        return {"ok": True, "bill": bill, "message": "Không có thông tin nào thay đổi."}
+
+    # Đồng bộ cập nhật sang API Nhất Tín nếu đơn đã đẩy sang hãng (không phải nháp)
+    if int(bill.get("is_draft") or 0) == 0 and hasattr(nhattin_service, "update_waybill"):
+        try:
+            await nhattin_service.update_waybill(str(bill["owner_id"]), bill["bill_code"], updates)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Lỗi đồng bộ sửa đơn sang Nhất Tín: {exc}")
+
+    updated_res = supabase_admin.table("bills").update(updates).eq("id", bill_id).execute()
+    updated_bill = (updated_res.data or [bill])[0]
+
+    summary_text = ", ".join(changed_labels) if changed_labels else "thông tin đơn hàng"
+
+    # Ghi mốc lịch sử chỉnh sửa vào bill_histories
+    now_unix = int(time.time())
+    supabase_admin.table("bill_histories").insert({
+        "bill_id": str(bill["id"]),
+        "sequence": 99,
+        "log_status": "UPD",
+        "status_id": int(bill.get("status_id") or 2),
+        "status_name": bill.get("status_desc") or "Cập nhật thông tin",
+        "operation_id": 0,
+        "operation_type": "UPDATE",
+        "operation": f"Cập nhật vận đơn: {summary_text}",
+        "loc_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "status_time": now_unix,
+        "push_time": now_unix,
+        "updated_by": str(user["id"]),
+    }).execute()
+
+    # Gửi thông báo In-app & Web Push
+    notify_user_bill_event(
+        user_id=str(bill["owner_id"]),
+        title=f"Đã cập nhật đơn {bill['bill_code']}",
+        body=f"Thay đổi: {summary_text}.",
+        bill_code=bill["bill_code"],
+        bill_id=str(bill["id"]),
+        url="/waybills",
+    )
+
+    return {"ok": True, "bill": updated_bill}
+#--HỦY ĐƠN -- #
 @router.post("/api/orders/{bill_uuid}/cancel")
-async def cancel_order(bill_uuid: str, payload: CancelOrderPayload, user: dict = Depends(get_current_user)):
+def cancel_order(bill_uuid: str, payload: CancelOrderPayload, user: dict = Depends(get_current_user)):
     owner_id = _resolve_owner_id(user)
     user_id = str(user["id"])
 
@@ -656,5 +782,72 @@ async def cancel_order(bill_uuid: str, payload: CancelOrderPayload, user: dict =
         "push_time": now_unix,
         "updated_by": user_id,
     }).execute()
-
+    cancel_reason = getattr(payload, "reason", None) if "payload" in locals() else None
+    notify_user_bill_event(
+        user_id=str(bill["owner_id"]),
+        title=f"Đã hủy đơn {bill['bill_code']}",
+        body=f"Vận đơn {bill['bill_code']} đã được hủy. Lý do: {cancel_reason or 'Shop yêu cầu hủy'}",
+        bill_code=bill["bill_code"],
+        bill_id=str(bill["id"]),
+        url="/waybills",
+    )
     return {"ok": True}
+
+#---IN VẬN ĐƠN---#
+@router.get("/orders/print", response_class=HTMLResponse)
+async def print_waybills_page(
+    request: Request,
+    ids: str = Query(..., description="Danh sách ID vận đơn cách nhau bởi dấu phẩy"),
+    size: str = Query(default="a6", description="Khổ giấy: a6, a5, a4, a4_4up, k80"),
+    user: dict = Depends(get_current_user),
+):
+    profile = user.get("profile") or {}
+    owner_id = str(profile.get("owner_id") or user["id"])
+    is_admin = str(profile.get("role") or "").lower() == "admin"
+
+    bill_ids = [x.strip() for x in ids.split(",") if x.strip()]
+    if not bill_ids:
+        raise HTTPException(status_code=400, detail="Chưa chọn vận đơn cần in.")
+
+    query = supabase_admin.table("bills").select("*").in_("id", bill_ids)
+    if not is_admin:
+        query = query.eq("owner_id", owner_id)
+
+    bills_res = query.order("created_at", desc=True).execute()
+    bills = bills_res.data or []
+    if not bills:
+        raise HTTPException(status_code=404, detail="Không tìm thấy vận đơn hợp lệ để in.")
+
+    # Lấy thông tin cước phí từ bill_fees để hiển thị chính xác tiền thu người nhận
+    found_ids = [str(b["id"]) for b in bills]
+    fees_res = (
+        supabase_admin.table("bill_fees")
+        .select("bill_id, total_fee, main_fee, cod_fee, insurr_fee, other_fee")
+        .in_("bill_id", found_ids)
+        .execute()
+    )
+    fee_map = {str(f["bill_id"]): f for f in (fees_res.data or [])}
+
+    for b in bills:
+        fee = fee_map.get(str(b["id"]), {})
+        total_fee = float(fee.get("total_fee") or 0)
+        cod_amount = float(b.get("cod_amount") or 0)
+        pm_id = int(b.get("payment_method_id") or 10)
+        # payment_method_id == 20: Người nhận thanh toán cước
+        receiver_pay_fee = total_fee if pm_id == 20 else 0.0
+        b["fee_info"] = fee
+        b["total_fee"] = total_fee
+        b["receiver_collect_total"] = cod_amount + receiver_pay_fee
+        b["payment_label"] = "Người nhận trả cước" if pm_id == 20 else "Người gửi trả cước"
+
+    valid_size = size.lower() if size.lower() in ("a6", "a5", "a4", "a4_4up", "k80") else "a6"
+
+    return templates.TemplateResponse(
+        request=request,
+        name="print_labels.html",
+        context={
+            "user": user,
+            "bills": bills,
+            "paper_size": valid_size,
+        },
+    )

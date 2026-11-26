@@ -1,9 +1,10 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from app.database import supabase_admin
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, get_optional_user
+from app.services.nhattin import nhattin_service
 
 router = APIRouter()
 templates = Jinja2Templates(directory="templates")
@@ -38,14 +39,6 @@ def _mask_receiver(name: str, phone: str) -> str:
     clean_phone = (phone or "").strip()
     masked_phone = f"{clean_phone[:3]}****{clean_phone[-3:]}" if len(clean_phone) >= 7 else ""
     return f"{masked_name} ({masked_phone})" if masked_phone else masked_name
-
-
-async def _get_optional_user(request: Request) -> Optional[dict]:
-    """Lấy thông tin user nếu đã đăng nhập, không bắt buộc login cho trang chủ công khai."""
-    try:
-        return await get_current_user(request)
-    except Exception:
-        return None
 
 
 def _build_dashboard_metrics(owner_id: str) -> Dict[str, Any]:
@@ -116,10 +109,15 @@ def _build_dashboard_metrics(owner_id: str) -> Dict[str, Any]:
 
 
 @router.get("/", response_class=HTMLResponse)
-async def home_page(request: Request):
-    user = await _get_optional_user(request)
+def home_page(request: Request):
+    user = get_optional_user(request)
     default_pickup_label = ""
     metrics = None
+
+    try:
+        pricing = nhattin_service.get_pricing_config()
+    except Exception:
+        pricing = {}
 
     if user:
         owner_id = _resolve_owner_id(user)
@@ -148,12 +146,14 @@ async def home_page(request: Request):
             "active_tab": "home",
             "default_pickup_label": default_pickup_label,
             "metrics": metrics,
+            "pricing": pricing,
         },
+        headers={"Cache-Control": "no-store"},
     )
 
 
 @router.get("/management", response_class=HTMLResponse)
-async def management_page(request: Request, user: dict = Depends(get_current_user)):
+def management_page(request: Request, user: dict = Depends(get_current_user)):
     owner_id = _resolve_owner_id(user)
     metrics = _build_dashboard_metrics(owner_id)
     return templates.TemplateResponse(
@@ -168,13 +168,13 @@ async def management_page(request: Request, user: dict = Depends(get_current_use
 
 
 @router.get("/api/dashboard/summary")
-async def dashboard_summary_api(user: dict = Depends(get_current_user)):
+def dashboard_summary_api(user: dict = Depends(get_current_user)):
     owner_id = _resolve_owner_id(user)
     return _build_dashboard_metrics(owner_id)
 
 
 @router.get("/api/public/track/{bill_code}")
-async def public_track_bill(bill_code: str):
+def public_track_bill(bill_code: str):
     """API tra cứu vận đơn công khai cho thanh tìm kiếm & quét mã vạch trên Trang chủ."""
     code = (bill_code or "").strip().upper()
     if not code:

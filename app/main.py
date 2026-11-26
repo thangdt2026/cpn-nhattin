@@ -8,14 +8,15 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.database import supabase_admin
+from app.routers.auth import set_auth_cookies
 from app.dependencies import (
     NotAuthenticatedException,
     get_current_user,
     get_optional_user,
 )
-from app.routers import address_book, auth, carrier, dashboard, orders, settings
+from app.routers import address_book, auth, carrier, dashboard, orders, settings, notifications
 
-app = FastAPI(title="TL Logistics", version="1.0.0")
+app = FastAPI(title="NT Logistics", version="1.0.0")
 app.state.supabase_admin = supabase_admin
 
 # Mount thư mục tĩnh & cấu hình Jinja2
@@ -33,6 +34,14 @@ async def disable_html_cache_middleware(request: Request, call_next):
         response.headers["Pragma"] = "no-cache"
     return response
 
+@app.middleware("http")
+async def auto_refresh_auth_cookie_middleware(request: Request, call_next):
+    response = await call_next(request)
+    refreshed_tokens = getattr(request.state, "refreshed_tokens", None)
+    if refreshed_tokens:
+        new_access, new_refresh = refreshed_tokens
+        set_auth_cookies(request, response, access_token=new_access, refresh_token=new_refresh)
+    return response
 
 async def attach_user_to_state(
     request: Request,
@@ -42,14 +51,14 @@ async def attach_user_to_state(
     request.state.user = current_user
 
 
-# Gắn các router hệ thống (đã xóa route /settings trùng lặp bên dưới để nhường cho settings.router)
+# Gắn các router hệ thống (dashboard.router lo '/' & '/management'; orders.router lo '/waybills' & '/orders/create')
 app.include_router(auth.router)
 app.include_router(carrier.router, dependencies=[Depends(attach_user_to_state)])
 app.include_router(address_book.router, dependencies=[Depends(attach_user_to_state)])
 app.include_router(orders.router, dependencies=[Depends(attach_user_to_state)])
 app.include_router(dashboard.router, dependencies=[Depends(attach_user_to_state)])
 app.include_router(settings.router, dependencies=[Depends(attach_user_to_state)])
-
+app.include_router(notifications.router, dependencies=[Depends(attach_user_to_state)])
 
 def _safe_next(next_url: str) -> str:
     if next_url and next_url.startswith("/") and not next_url.startswith("//"):
@@ -61,9 +70,9 @@ def _render_page(
     request: Request,
     template_name: str,
     context: dict,
-    page_title: str = "TL Logistics",
+    page_title: str = "NT Logistics",
 ):
-    """Render template HTML nếu đã tồn tại; ngược lại hiển thị khung chờ đồng bộ giao diện."""
+    """Render template HTML nếu đã tồn tại; ngược lại hiển thị khung chờ."""
     if os.path.exists(os.path.join("templates", template_name)):
         return templates.TemplateResponse(
             request=request,
@@ -73,7 +82,7 @@ def _render_page(
 
     wip_html = f"""
     {{% extends "base.html" %}}
-    {{% block title %}}{page_title} - TL Logistics{{% endblock %}}
+    {{% block title %}}{page_title} - NT Logistics{{% endblock %}}
     {{% block content %}}
     <div class="bg-[#FFD400] pt-6 pb-8 px-4 rounded-b-[28px] flex items-center gap-3">
         <a href="/" class="w-9 h-9 rounded-full bg-white/80 flex items-center justify-center text-[#1A2536] font-bold">←</a>
@@ -107,7 +116,7 @@ async def not_authenticated_handler(request: Request, exc: NotAuthenticatedExcep
 
 
 @app.get("/login")
-async def login_page(
+def login_page(
     request: Request,
     next: str = "/",
     current_user: Optional[dict] = Depends(get_optional_user),
@@ -118,74 +127,8 @@ async def login_page(
 
 
 # ============================================================================
-# 2. CÁC ROUTE CÔNG KHAI (KHÔNG CẦN ĐĂNG NHẬP)
+# 2. CÁC ROUTE PHỤ CHƯA TÁCH ROUTER RIÊNG
 # ============================================================================
-
-@app.get("/")
-async def home_page(
-    request: Request,
-    current_user: Optional[dict] = Depends(get_optional_user),
-):
-    return templates.TemplateResponse(
-        request=request,
-        name="home.html",
-        context={
-            "active_tab": "home",
-            "user": current_user,
-        },
-    )
-
-
-@app.get("/api/public/track/{tracking_code}")
-async def public_track_bill(tracking_code: str):
-    code = tracking_code.strip().upper()
-    bill_res = (
-        supabase_admin.table("bills")
-        .select(
-            "id, bill_code, status_id, status_desc, "
-            "s_province_name, r_province_name, r_name, r_phone, cargo_content"
-        )
-        .eq("bill_code", code)
-        .limit(1)
-        .execute()
-    )
-    if not bill_res.data:
-        raise HTTPException(status_code=404, detail=f"Không tìm thấy vận đơn {code}")
-
-    bill = bill_res.data[0]
-    histories_res = (
-        supabase_admin.table("bill_histories")
-        .select("status_name, city, district, operation, loc_time, created_at")
-        .eq("bill_id", bill["id"])
-        .order("sequence", desc=True)
-        .order("created_at", desc=True)
-        .execute()
-    )
-
-    phone = str(bill.get("r_phone") or "")
-    masked_phone = f"******{phone[-3:]}" if len(phone) >= 3 else "***"
-
-    logs = [
-        {
-            "status": item.get("status_name") or "",
-            "note": item.get("operation") or "",
-            "location_branch": f"{item.get('district', '')} - {item.get('city', '')}".strip(" -"),
-            "created_at": item.get("loc_time") or item.get("created_at") or "",
-        }
-        for item in (histories_res.data or [])
-    ]
-
-    return {
-        "tracking_code": bill["bill_code"],
-        "status": bill["status_id"],
-        "status_label": bill.get("status_desc") or "",
-        "from_province": bill.get("s_province_name") or "",
-        "to_province": bill.get("r_province_name") or "",
-        "receiver_masked": f"{bill.get('r_name') or 'Người nhận'} - {masked_phone}",
-        "item_name": bill.get("cargo_content") or "",
-        "logs": logs,
-    }
-
 
 @app.get("/post-offices")
 async def post_offices_page(
@@ -197,49 +140,6 @@ async def post_offices_page(
         template_name="post_offices.html",
         context={"active_tab": "home", "user": current_user},
         page_title="Tra cứu bưu cục",
-    )
-
-
-# ============================================================================
-# 3. CÁC ROUTE NGHIỆP VỤ (BẮT BUỘC ĐĂNG NHẬP)
-# ============================================================================
-
-@app.get("/orders/create")
-async def create_order_page(
-    request: Request,
-    current_user: dict = Depends(get_current_user),
-):
-    return _render_page(
-        request=request,
-        template_name="create_order.html",
-        context={"active_tab": "home", "user": current_user},
-        page_title="Tạo đơn hàng mới",
-    )
-
-
-@app.get("/waybills")
-async def bills_page(
-    request: Request,
-    current_user: dict = Depends(get_current_user),
-):
-    return _render_page(
-        request=request,
-        template_name="waybills.html",
-        context={"active_tab": "waybills", "user": current_user},
-        page_title="Danh sách Vận đơn",
-    )
-
-
-@app.get("/management")
-async def management_page(
-    request: Request,
-    current_user: dict = Depends(get_current_user),
-):
-    return _render_page(
-        request=request,
-        template_name="management.html",
-        context={"active_tab": "management", "user": current_user},
-        page_title="Quản lý & Đối soát",
     )
 
 

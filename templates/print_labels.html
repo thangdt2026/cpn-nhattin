@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>In Tem Vận Đơn ({{ bills | length }} đơn) - NT Logistics</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            background: #E2E8F0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            padding: 0;
+            color: #0F172A;
+        }
+
+        /* Khung bao ngoài từng tem */
+        .label-sheet {
+            background: #FFFFFF;
+            border: 1.5px solid #0F172A;
+            margin: 12px auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow: hidden;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        /* 1. Khổ A6 (100mm x 150mm) - Chuẩn máy in nhiệt vận đơn */
+        .size-a6 .label-sheet {
+            width: 100mm;
+            height: 148mm;
+            padding: 3.5mm;
+            font-size: 11px;
+        }
+
+        /* 2. Khổ K80 (80mm x 100mm) - Chuẩn máy in bill nhiệt 80mm */
+        .size-k80 .label-sheet {
+            width: 78mm;
+            min-height: 98mm;
+            padding: 2.5mm;
+            font-size: 10px;
+        }
+
+        /* 3. Khổ A5 (148mm x 210mm) */
+        .size-a5 .label-sheet {
+            width: 144mm;
+            height: 204mm;
+            padding: 6mm;
+            font-size: 13px;
+        }
+
+        /* 4. Khổ A4 đơn (210mm x 297mm) */
+        .size-a4 .label-sheet {
+            width: 200mm;
+            min-height: 280mm;
+            padding: 10mm;
+            font-size: 15px;
+        }
+
+        /* 5. Khổ A4 ghép 4 tem (2x2 trên 1 tờ A4) */
+        .size-a4_4up .labels-container {
+            width: 210mm;
+            margin: 12px auto;
+            display: grid;
+            grid-template-columns: repeat(2, 102mm);
+            gap: 2mm;
+            justify-content: center;
+        }
+        .size-a4_4up .label-sheet {
+            width: 102mm;
+            height: 144mm;
+            margin: 0;
+            padding: 3.5mm;
+            font-size: 10.5px;
+        }
+
+        @media print {
+            body { background: #FFFFFF !important; }
+            .no-print { display: none !important; }
+            .label-sheet {
+                margin: 0 !important;
+                box-shadow: none !important;
+            }
+            .size-a6 .label-sheet,
+            .size-k80 .label-sheet,
+            .size-a5 .label-sheet,
+            .size-a4 .label-sheet {
+                page-break-after: always;
+                break-after: page;
+            }
+            .size-a4_4up .labels-container {
+                margin: 0 !important;
+                width: 100% !important;
+            }
+            .size-a4_4up .label-sheet:nth-child(4n) {
+                page-break-after: always;
+                break-after: page;
+            }
+            @page {
+                margin: 2mm;
+            }
+        }
+    </style>
+</head>
+<body x-data="printLabelApp('{{ paper_size }}')" x-init="initBarcodes()">
+
+    <!-- THANH ĐIỀU KHIỂN CHỌN KHỔ GIẤY (ẨN KHI IN) -->
+    <div class="no-print sticky top-0 z-50 bg-[#1A2536] text-white px-4 py-3 shadow-lg">
+        <div class="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <a href="/waybills"
+                   class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold transition">
+                    ← Quay lại
+                </a>
+                <div>
+                    <h1 class="text-sm font-extrabold text-[#FFD400]">In Tem Vận Đơn ({{ bills | length }} đơn)</h1>
+                    <p class="text-[11px] text-slate-300">Chọn khổ giấy bên phải trước khi bấm In</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Bộ chọn khổ giấy linh hoạt -->
+                <div class="flex items-center bg-white/10 p-1 rounded-xl text-xs font-bold">
+                    <button type="button" @click="setSize('a6')"
+                            :class="size === 'a6' ? 'bg-[#FFD400] text-[#1A2536]' : 'text-white hover:bg-white/10'"
+                            class="px-2.5 py-1.5 rounded-lg transition">A6 (100×150)</button>
+                    <button type="button" @click="setSize('k80')"
+                            :class="size === 'k80' ? 'bg-[#FFD400] text-[#1A2536]' : 'text-white hover:bg-white/10'"
+                            class="px-2.5 py-1.5 rounded-lg transition">K80 (Nhiệt)</button>
+                    <button type="button" @click="setSize('a5')"
+                            :class="size === 'a5' ? 'bg-[#FFD400] text-[#1A2536]' : 'text-white hover:bg-white/10'"
+                            class="px-2.5 py-1.5 rounded-lg transition">A5</button>
+                    <button type="button" @click="setSize('a4')"
+                            :class="size === 'a4' ? 'bg-[#FFD400] text-[#1A2536]' : 'text-white hover:bg-white/10'"
+                            class="px-2.5 py-1.5 rounded-lg transition">A4 (1 tem)</button>
+                    <button type="button" @click="setSize('a4_4up')"
+                            :class="size === 'a4_4up' ? 'bg-[#FFD400] text-[#1A2536]' : 'text-white hover:bg-white/10'"
+                            class="px-2.5 py-1.5 rounded-lg transition">A4 (Ghép 4)</button>
+                </div>
+
+                <!-- Tùy chọn ẩn/hiện cước trên tem -->
+                <label class="flex items-center gap-1.5 text-xs bg-white/10 px-2.5 py-2 rounded-xl cursor-pointer">
+                    <input type="checkbox" x-model="showShippingFee" class="accent-[#FFD400]">
+                    <span>Hiện cước</span>
+                </label>
+
+                <button type="button" onclick="window.print()"
+                        class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold shadow-sm transition">
+                    🖨️ In ngay
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- VÙNG HIỂN THỊ CÁC TEM VẬN ĐƠN -->
+    <div :class="'size-' + size" class="pb-10">
+        <div class="labels-container">
+            {% for b in bills %}
+            <div class="label-sheet shadow-md">
+
+                <!-- PHẦN 1: HEADER & MÃ VẠCH VẬN ĐƠN -->
+                <div>
+                    <div class="flex items-center justify-between border-b-2 border-slate-900 pb-1.5">
+                        <div>
+                            <div class="font-black tracking-tight text-sm uppercase">NT LOGISTICS</div>
+                            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-600">Dịch vụ Tiết kiệm (TK)</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="px-2 py-0.5 border border-slate-900 font-black text-xs uppercase">
+                                {{ b.r_province_name }}
+                            </div>
+                            {% if b.ref_code %}
+                            <div class="text-[9px] font-mono mt-0.5">Ref: {{ b.ref_code }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Mã vạch Code128 + QR Code -->
+                    <div class="flex items-center justify-between gap-2 py-1.5 border-b border-dashed border-slate-400">
+                        <div class="flex-1 text-center overflow-hidden">
+                            <svg class="barcode-svg mx-auto max-w-full" data-code="{{ b.bill_code }}"></svg>
+                            <div class="font-mono font-black text-xs tracking-wider mt-0.5">{{ b.bill_code }}</div>
+                        </div>
+                        <div class="qr-box shrink-0 p-0.5 border border-slate-300" data-code="{{ b.bill_code }}"></div>
+                    </div>
+                </div>
+
+                <!-- PHẦN 2: THÔNG TIN NGƯỜI GỬI & NGƯỜI NHẬN -->
+                <div class="my-auto py-1.5 space-y-1.5">
+                    <!-- Người gửi -->
+                    <div class="border-b border-slate-300 pb-1">
+                        <div class="text-[9px] font-extrabold uppercase text-slate-500">Từ (Người gửi):</div>
+                        <div class="font-bold leading-snug">
+                            {{ b.s_name }} • {{ b.s_phone }}
+                        </div>
+                        <div class="text-[10px] text-slate-700 leading-tight">
+                            {{ b.s_address }}{% if b.s_ward_name %}, {{ b.s_ward_name }}{% endif %}{% if b.s_province_name %}, {{ b.s_province_name }}{% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Người nhận (In đậm to rõ) -->
+                    <div class="bg-slate-50 p-1.5 rounded border border-slate-300">
+                        <div class="text-[9px] font-extrabold uppercase text-slate-600">Đến (Người nhận):</div>
+                        <div class="font-black text-xs leading-snug mt-0.5">
+                            {{ b.r_name }} • {{ b.r_phone }}
+                        </div>
+                        <div class="font-semibold leading-snug mt-0.5">
+                            {{ b.r_address }}{% if b.r_ward_name %}, {{ b.r_ward_name }}{% endif %}{% if b.r_province_name %}, {{ b.r_province_name }}{% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Thông tin hàng hóa & Kích thước -->
+                    <div class="flex items-center justify-between text-[10px] pt-0.5">
+                        <div class="truncate pr-2">
+                            <span class="font-bold">Hàng hóa:</span> {{ b.cargo_content or 'Hàng hóa' }}
+                            (SL: {{ b.package_no or 1 }})
+                        </div>
+                        <div class="font-bold shrink-0">
+                            KL: {{ "%.2f"|format((b.weight_gram or 500) / 1000) }}kg
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PHẦN 3: TIỀN THU HỘ NGƯỜI NHẬN & CHỮ KÝ -->
+                <div class="border-t-2 border-slate-900 pt-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-[9px] font-extrabold uppercase text-slate-600">Tiền thu người nhận:</div>
+                            <div class="text-base font-black tracking-tight">
+                                {{ "{:,.0f}".format(b.receiver_collect_total) }} đ
+                            </div>
+                            <div class="text-[9px] font-bold text-slate-600">{{ b.payment_label }}</div>
+                        </div>
+
+                        <div class="text-right text-[10px] space-y-0.5">
+                            <div>COD: <strong>{{ "{:,.0f}".format(b.cod_amount or 0) }}đ</strong></div>
+                            <div x-show="showShippingFee">Cước: <strong>{{ "{:,.0f}".format(b.total_fee) }}đ</strong></div>
+                            {% if b.is_return_doc == 1 %}
+                            <div class="px-1.5 py-0.5 bg-slate-900 text-white text-[9px] font-bold inline-block">HOÀN CHỨNG TỪ</div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if b.note %}
+                    <div class="mt-1 pt-1 border-t border-dashed border-slate-300 text-[10px] leading-tight">
+                        <strong>Ghi chú:</strong> {{ b.note }}
+                    </div>
+                    {% endif %}
+
+                    <div class="mt-1.5 pt-1 border-t border-slate-300 flex items-center justify-between text-[9px] text-slate-500">
+                        <span>Kiểm tra hàng trước khi nhận</span>
+                        <span>Chữ ký người nhận: ...................</span>
+                    </div>
+                </div>
+
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <script>
+        function printLabelApp(initialSize) {
+            return {
+                size: initialSize || 'a6',
+                showShippingFee: false,
+
+                setSize(newSize) {
+                    this.size = newSize;
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('size', newSize);
+                    window.history.replaceState({}, '', url);
+                    this.$nextTick(() => this.initBarcodes());
+                },
+
+                initBarcodes() {
+                    const barHeight = this.size === 'k80' ? 30 : (this.size === 'a4' ? 54 : 38);
+                    const barWidth = this.size === 'a4' ? 2 : 1.45;
+                    const qrSize = this.size === 'k80' ? 46 : (this.size === 'a4' ? 76 : 56);
+
+                    document.querySelectorAll('.barcode-svg').forEach(el => {
+                        const code = el.getAttribute('data-code') || '';
+                        if (!code) return;
+                        try {
+                            JsBarcode(el, code, {
+                                format: 'CODE128',
+                                width: barWidth,
+                                height: barHeight,
+                                displayValue: false,
+                                margin: 0,
+                            });
+                        } catch (e) {}
+                    });
+
+                    document.querySelectorAll('.qr-box').forEach(el => {
+                        const code = el.getAttribute('data-code') || '';
+                        if (!code) return;
+                        el.innerHTML = '';
+                        try {
+                            new QRCode(el, {
+                                text: window.location.origin + '/?track=' + encodeURIComponent(code),
+                                width: qrSize,
+                                height: qrSize,
+                                correctLevel: QRCode.CorrectLevel.M,
+                            });
+                        } catch (e) {}
+                    });
+                }
+            };
+        }
+    </script>
+</body>
+</html>

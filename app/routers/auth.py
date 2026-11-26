@@ -3,11 +3,12 @@ import re
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import quote
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
+from app.cache import invalidate_prefix
 from app.config import settings
 from app.database import supabase, supabase_admin
 
@@ -18,6 +19,7 @@ PHONE_DOMAIN = "phone.ntlogistics.vn"
 EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
 # Hỗ trợ di động 10 số (03/05/07/08/09) và máy bàn 11 số (02x)
 VN_PHONE_REGEX = re.compile(r"^0(2\d{9}|[35789]\d{8})$")
+SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 30  # 30 ngày
 
 
 class SessionPayload(BaseModel):
@@ -127,27 +129,31 @@ def _is_https(request: Request) -> bool:
     )
 
 
-def _set_auth_cookies(request: Request, response, access_token: str, refresh_token: str = ""):
+def set_auth_cookies(
+    request: Request,
+    response: Response,
+    access_token: str,
+    refresh_token: str = "",
+) -> None:
+    """Gắn cặp token vào HttpOnly Cookie duy trì phiên 30 ngày (dùng chung cho auth.py và main.py)."""
     secure_cookie = _is_https(request)
-    response.set_cookie(
-        key="access_token",
-        value=access_token,
-        httponly=True,
-        secure=secure_cookie,
-        max_age=60 * 60 * 24 * 7,
-        samesite="lax",
-        path="/",
-    )
+    cookie_kwargs = {
+        "httponly": True,
+        "secure": secure_cookie,
+        "max_age": SESSION_COOKIE_MAX_AGE,
+        "expires": SESSION_COOKIE_MAX_AGE,
+        "samesite": "lax",
+        "path": "/",
+    }
+    response.set_cookie(key="access_token", value=access_token, **cookie_kwargs)
     if refresh_token:
-        response.set_cookie(
-            key="refresh_token",
-            value=refresh_token,
-            httponly=True,
-            secure=secure_cookie,
-            max_age=60 * 60 * 24 * 30,
-            samesite="lax",
-            path="/",
-        )
+        response.set_cookie(key="refresh_token", value=refresh_token, **cookie_kwargs)
+
+
+def clear_auth_cookies(response: Response) -> None:
+    """Xóa sạch cookie phiên đăng nhập."""
+    response.delete_cookie(key="access_token", path="/")
+    response.delete_cookie(key="refresh_token", path="/")
 
 
 def _ensure_profile(
@@ -238,7 +244,7 @@ def _render_login_error(
 
 # 1. Đăng nhập bằng Số điện thoại hoặc Email
 @router.post("/login")
-async def login_submit(
+def login_submit(
     request: Request,
     identifier: str = Form(""),
     email: str = Form(""),  # Giữ tương thích ngược nếu form cũ gửi field 'email'
@@ -285,7 +291,7 @@ async def login_submit(
             },
         )
         response = RedirectResponse(url=target, status_code=303)
-        _set_auth_cookies(request, response, res.session.access_token, res.session.refresh_token or "")
+        set_auth_cookies(request, response, res.session.access_token, res.session.refresh_token or "")
         return response
     except Exception as e:
         return _render_login_error(
@@ -299,7 +305,7 @@ async def login_submit(
 
 # 2. Đăng ký tài khoản mới (SĐT là định danh chính, Email không bắt buộc)
 @router.post("/register")
-async def register_submit(
+def register_submit(
     request: Request,
     full_name: str = Form(""),
     phone: str = Form(""),
@@ -410,7 +416,7 @@ async def register_submit(
         )
         if session_res and session_res.session:
             response = RedirectResponse(url=target, status_code=303)
-            _set_auth_cookies(
+            set_auth_cookies(
                 request,
                 response,
                 session_res.session.access_token,
@@ -445,7 +451,7 @@ async def register_submit(
 
 # 3. Quên mật khẩu (nhận SĐT hoặc Email)
 @router.post("/forgot-password")
-async def forgot_password(
+def forgot_password(
     request: Request,
     identifier: str = Form(""),
     email: str = Form(""),
@@ -498,7 +504,7 @@ async def forgot_password(
 
 # 4. Đăng nhập qua Google / Facebook (Supabase OAuth)
 @router.get("/oauth/{provider}")
-async def oauth_login(request: Request, provider: str, next: str = "/"):
+def oauth_login(request: Request, provider: str, next: str = "/"):
     if provider not in ("google", "facebook"):
         raise HTTPException(status_code=400, detail="Nhà cung cấp không hợp lệ")
 
@@ -514,7 +520,7 @@ async def oauth_login(request: Request, provider: str, next: str = "/"):
 
 
 @router.get("/callback", response_class=HTMLResponse)
-async def oauth_callback_page(request: Request):
+def oauth_callback_page(request: Request):
     err_desc = request.query_params.get("error_description") or request.query_params.get("error")
     if err_desc:
         return RedirectResponse(url=f"/login?error={quote(err_desc)}", status_code=303)
@@ -531,7 +537,7 @@ async def oauth_callback_page(request: Request):
                 )
             target = _safe_next_url(request.cookies.get("oauth_next", "/"))
             response = RedirectResponse(url=target, status_code=303)
-            _set_auth_cookies(request, response, res.session.access_token, res.session.refresh_token or "")
+            set_auth_cookies(request, response, res.session.access_token, res.session.refresh_token or "")
             response.delete_cookie("oauth_next", path="/")
             return response
         except Exception:
@@ -544,7 +550,7 @@ async def oauth_callback_page(request: Request):
 
 
 @router.post("/set-session")
-async def set_session_cookie(request: Request, payload: SessionPayload):
+def set_session_cookie(request: Request, payload: SessionPayload):
     try:
         user_resp = supabase_admin.auth.get_user(payload.access_token)
         if user_resp and user_resp.user:
@@ -558,15 +564,16 @@ async def set_session_cookie(request: Request, payload: SessionPayload):
 
     target = _safe_next_url(request.cookies.get("oauth_next", "/"))
     response = JSONResponse(content={"status": "ok", "redirect_to": target})
-    _set_auth_cookies(request, response, payload.access_token, payload.refresh_token)
+    set_auth_cookies(request, response, payload.access_token, payload.refresh_token)
     response.delete_cookie("oauth_next", path="/")
     return response
 
 
-# 5. Đăng xuất (hỗ trợ cả GET và POST)
+# 5. Đăng xuất (hỗ trợ cả GET và POST, xóa cache session trong RAM)
 @router.api_route("/logout", methods=["GET", "POST"])
-async def logout():
+def logout(request: Request):
+    if request.cookies.get("access_token"):
+        invalidate_prefix("auth_session:")
     response = RedirectResponse(url="/login", status_code=303)
-    response.delete_cookie("access_token", path="/")
-    response.delete_cookie("refresh_token", path="/")
+    clear_auth_cookies(response)
     return response

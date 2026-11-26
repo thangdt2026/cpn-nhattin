@@ -65,7 +65,7 @@ async def address_book_page(request: Request, user: dict = Depends(get_current_u
 
 
 @router.get("/api/address-book")
-async def list_addresses(
+def list_addresses(
     type: Optional[str] = None,
     user: dict = Depends(get_current_user),
 ):
@@ -85,7 +85,7 @@ async def list_addresses(
 
 
 @router.post("/api/address-book")
-async def create_address(payload: AddressPayload, user: dict = Depends(get_current_user)):
+def create_address(payload: AddressPayload, user: dict = Depends(get_current_user)):
     owner_id = _resolve_owner_id(user)
     _ensure_owner_profile(user, owner_id)
 
@@ -132,7 +132,7 @@ async def create_address(payload: AddressPayload, user: dict = Depends(get_curre
 
 
 @router.put("/api/address-book/{item_id}")
-async def update_address(
+def update_address(
     item_id: str,
     payload: AddressPayload,
     user: dict = Depends(get_current_user),
@@ -185,7 +185,7 @@ async def update_address(
 
 
 @router.post("/api/address-book/{item_id}/default")
-async def set_default_address(item_id: str, user: dict = Depends(get_current_user)):
+def set_default_address(item_id: str, user: dict = Depends(get_current_user)):
     owner_id = _resolve_owner_id(user)
     check = (
         supabase_admin.table("address_book")
@@ -217,7 +217,7 @@ async def set_default_address(item_id: str, user: dict = Depends(get_current_use
 
 
 @router.delete("/api/address-book/{item_id}")
-async def delete_address(item_id: str, user: dict = Depends(get_current_user)):
+def delete_address(item_id: str, user: dict = Depends(get_current_user)):
     owner_id = _resolve_owner_id(user)
     (
         supabase_admin.table("address_book")

@@ -3,15 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#FFFFFF">
+    <meta name="theme-color" content="#FFD400">
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
     <link rel="manifest" href="/static/manifest.json">
     <title>Đăng nhập - NT Logistics</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <style>
-        body { background-color: #E5E7EB; -webkit-tap-highlight-color: transparent; }
+        html, body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #E5E7EB;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
         [x-cloak] { display: none !important; }
     </style>
 </head>
@@ -20,323 +28,360 @@
     {% set _vals = form_data if (form_data is defined and form_data) else {} %}
 
     <div x-data="authForm()"
-         class="max-w-md mx-auto min-h-screen bg-white px-5 py-5 flex flex-col justify-between shadow-xl">
+         class="max-w-md mx-auto min-h-screen bg-[#F5F6F8] flex flex-col justify-between shadow-xl overflow-x-hidden">
 
         <div>
-            <!-- 1. Thanh điều hướng trên cùng: Nút Trang chủ + Thương hiệu NT Logistics -->
-            <div class="flex items-center justify-between pt-1 pb-3 border-b border-slate-100">
-                <a href="/"
-                   class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#1A2536] py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200/70 transition">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
-                    </svg>
-                    <span>Trang chủ</span>
-                </a>
+            <!-- 1. HEADER VÀNG THƯƠNG HIỆU ĐỒNG BỘ VỚI TRANG CHỦ -->
+            <div class="bg-[#FFD400] pt-4 px-4 relative overflow-hidden transition-all"
+                 :class="mode === 'register' ? 'pb-14' : 'pb-16'">
 
-                <a href="/" class="inline-flex items-center gap-2">
-                    <img src="/static/logo-nt-app.png" alt="NT Logistics" class="h-9 w-9 rounded-xl object-contain shadow-xs">
-                    <div class="leading-tight">
-                        <span class="block text-sm font-black tracking-tight text-[#1A2536]">NT Logistics</span>
-                        <span class="block text-[10px] font-semibold text-slate-400">Giao nhận toàn quốc</span>
-                    </div>
-                </a>
-            </div>
-
-            <!-- 2. Khu vực Minh họa & Tiêu đề -->
-            <div x-show="mode !== 'register'" class="pt-3 pb-4 text-center">
-                <div class="flex justify-center">
-                    <img src="/static/hero-nt-delivery.png"
-                         alt="NT Logistics - Giao hàng toàn quốc"
-                         class="h-36 w-auto object-contain select-none">
-                </div>
-                <h1 class="mt-2 text-lg font-extrabold text-[#1A2536]"
-                    x-text="mode === 'forgot' ? 'Khôi phục mật khẩu' : 'Đăng nhập hệ thống'"></h1>
-                <p class="text-xs text-slate-500 mt-0.5"
-                   x-text="mode === 'forgot' ? 'Nhập SĐT hoặc email đã đăng ký để khôi phục mật khẩu' : 'Đăng nhập bằng Số điện thoại hoặc Email của bạn'"></p>
-            </div>
-
-            <!-- Tiêu đề khi ở chế độ Đăng ký -->
-            <div x-show="mode === 'register'" x-cloak class="pt-5 pb-4 text-center">
-                <h1 class="text-lg font-extrabold text-[#1A2536]">Đăng ký tài khoản Shop</h1>
-                <p class="text-xs text-slate-500 mt-0.5">Tạo tài khoản bằng số điện thoại chỉ trong 15 giây</p>
-            </div>
-
-            <!-- 3. Thông báo lỗi / thành công -->
-            {% if (error is defined and error) or request.query_params.get('error') %}
-            <div class="mb-3.5 p-3 rounded-xl bg-red-50 text-red-600 text-xs font-medium border border-red-200 flex items-start gap-2">
-                <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                </svg>
-                <span>{{ error if (error is defined and error) else request.query_params.get('error') }}</span>
-            </div>
-            {% endif %}
-
-            {% if success is defined and success %}
-            <div class="mb-3.5 p-3 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-medium border border-emerald-200 flex items-start gap-2">
-                <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
-                </svg>
-                <span>{{ success }}</span>
-            </div>
-            {% endif %}
-
-            <div x-show="infoNotice" x-cloak
-                 class="mb-3.5 p-3 rounded-xl bg-amber-50 text-amber-800 text-xs font-medium border border-amber-200 flex items-center justify-between gap-2">
-                <span x-text="infoNotice"></span>
-                <button type="button" @click="infoNotice = ''" class="font-bold px-1">✕</button>
-            </div>
-
-            <!-- 4. FORM ĐĂNG NHẬP (SĐT hoặc Email) -->
-            <form x-show="mode === 'login'" x-ref="loginForm" action="/auth/login" method="POST" novalidate
-                  @submit.prevent="submitLogin()" class="space-y-3.5">
-                <input type="hidden" name="next_url" value="{{ resolved_next }}">
-
-                <!-- Số điện thoại hoặc Email -->
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">
-                        Số điện thoại hoặc Email <span class="text-red-500">*</span>
-                    </label>
-                    <div class="flex items-center h-12 px-3.5 rounded-xl bg-white border transition"
-                         :class="errors.loginIdentifier ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus-within:border-[#1A2536] focus-within:ring-2 focus-within:ring-slate-100'">
-                        <!-- Icon SĐT khi nhập số, Icon Mail khi nhập @ -->
-                        <svg x-show="!login.identifier.includes('@')" class="w-4 h-4 mr-2.5 shrink-0"
-                             :class="errors.loginIdentifier ? 'text-red-500' : 'text-slate-400'"
-                             fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/>
+                <!-- Thanh điều hướng trên cùng -->
+                <div class="flex items-center justify-between relative z-20">
+                    <a href="/"
+                       class="inline-flex items-center gap-1.5 text-xs font-bold text-[#1A2536] py-2 px-3 rounded-full bg-white/85 hover:bg-white shadow-2xs active:scale-95 transition">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
                         </svg>
-                        <svg x-show="login.identifier.includes('@')" x-cloak class="w-4 h-4 mr-2.5 shrink-0"
-                             :class="errors.loginIdentifier ? 'text-red-500' : 'text-slate-400'"
-                             fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
-                        </svg>
-                        <input type="text" x-ref="loginIdentifierInput" name="identifier" x-model="login.identifier"
-                               @blur="validateLoginIdentifier()"
-                               @input="if(errors.loginIdentifier) validateLoginIdentifier()"
-                               placeholder="VD: 0901234567 hoặc name@example.com" autocomplete="username"
-                               class="w-full text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none">
-                        <button type="button" x-show="login.identifier" x-cloak
-                                @click="login.identifier = ''; delete errors.loginIdentifier; $refs.loginIdentifierInput.focus()"
-                                class="text-slate-400 hover:text-slate-600 pl-2 text-xs font-bold focus:outline-none">✕</button>
-                    </div>
-                    <p x-show="errors.loginIdentifier" x-text="errors.loginIdentifier"
-                       class="text-[11px] font-medium text-red-500 mt-1"></p>
-                </div>
+                        <span>Trang chủ</span>
+                    </a>
 
-                <!-- Mật khẩu -->
-                <div>
-                    <div class="flex items-center justify-between mb-1">
-                        <label class="text-xs font-bold text-slate-700">
-                            Mật khẩu <span class="text-red-500">*</span>
-                        </label>
-                        <button type="button" @click="switchMode('forgot')"
-                                class="text-xs font-semibold text-sky-600 hover:text-sky-700">
-                            Quên mật khẩu?
-                        </button>
-                    </div>
-                    <div class="flex items-center h-12 px-3.5 rounded-xl bg-white border transition"
-                         :class="errors.loginPassword ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus-within:border-[#1A2536] focus-within:ring-2 focus-within:ring-slate-100'">
-                        <svg class="w-4 h-4 mr-2.5 shrink-0" :class="errors.loginPassword ? 'text-red-500' : 'text-slate-400'"
-                             fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
-                        </svg>
-                        <input :type="showPass ? 'text' : 'password'" x-ref="loginPasswordInput" name="password" x-model="login.password"
-                               @blur="validateLoginPassword()" @input="if(errors.loginPassword) validateLoginPassword()"
-                               placeholder="Nhập mật khẩu" autocomplete="current-password"
-                               class="w-full text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none">
-                        <button type="button" @click="showPass = !showPass" class="text-slate-400 hover:text-slate-600 pl-2 focus:outline-none">
-                            <svg x-show="!showPass" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
-                            </svg>
-                            <svg x-show="showPass" x-cloak class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
-                            </svg>
-                        </button>
-                    </div>
-                    <p x-show="errors.loginPassword" x-text="errors.loginPassword"
-                       class="text-[11px] font-medium text-red-500 mt-1"></p>
-                </div>
-
-                <!-- Nút Đăng nhập + Sinh trắc học đồng bộ chiều cao & viền -->
-                <div class="pt-1 flex items-center gap-2.5">
-                    <button type="submit" :disabled="submitting"
-                            class="flex-1 h-12 bg-[#1A2536] hover:bg-[#24334a] disabled:opacity-60 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-xs transition flex items-center justify-center gap-2">
-                        <span x-show="submitting" x-cloak class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                        <span x-text="submitting ? 'Đang xử lý...' : 'Đăng nhập'"></span>
-                    </button>
-                    <button type="button"
-                            @click="infoNotice = 'Đăng nhập nhanh bằng sinh trắc học khả dụng sau lần đăng nhập đầu tiên trên thiết bị.'"
-                            title="Đăng nhập sinh trắc học"
-                            class="w-12 h-12 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-300 flex items-center justify-center text-[#1A2536] transition shrink-0">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/>
-                        </svg>
-                    </button>
-                </div>
-            </form>
-
-            <!-- 5. FORM ĐĂNG KÝ TÀI KHOẢN (SĐT bắt buộc, Email tùy chọn) -->
-            <form x-show="mode === 'register'" x-cloak x-ref="registerForm" action="/auth/register" method="POST" novalidate
-                  @submit.prevent="submitRegister()" class="space-y-3">
-                <input type="hidden" name="next_url" value="{{ resolved_next }}">
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">
-                        Họ và tên / Tên Shop <span class="text-red-500">*</span>
-                    </label>
-                    <input type="text" x-ref="regNameInput" name="full_name" x-model="reg.full_name"
-                           @blur="validateRegField('full_name')" @input="if(errors.regName) validateRegField('full_name')"
-                           placeholder="VD: Máy In Đại Thành" autocomplete="name"
-                           :class="errors.regName ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536] focus:ring-2 focus:ring-slate-100'"
-                           class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none transition">
-                    <p x-show="errors.regName" x-text="errors.regName" class="text-[11px] font-medium text-red-500 mt-1"></p>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">
-                        Số điện thoại đăng nhập <span class="text-red-500">*</span>
-                    </label>
-                    <input type="tel" x-ref="regPhoneInput" name="phone" x-model="reg.phone"
-                           @blur="validateRegField('phone')" @input="if(errors.regPhone) validateRegField('phone')"
-                           placeholder="VD: 0901234567" autocomplete="tel"
-                           :class="errors.regPhone ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536] focus:ring-2 focus:ring-slate-100'"
-                           class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none transition">
-                    <p x-show="errors.regPhone" x-text="errors.regPhone" class="text-[11px] font-medium text-red-500 mt-1"></p>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">
-                        Email khôi phục mật khẩu <span class="font-normal text-slate-400">(không bắt buộc)</span>
-                    </label>
-                    <input type="email" x-ref="regEmailInput" name="email" x-model="reg.email"
-                           @blur="validateRegField('email')" @input="if(errors.regEmail) validateRegField('email')"
-                           placeholder="name@example.com" autocomplete="email"
-                           :class="errors.regEmail ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536] focus:ring-2 focus:ring-slate-100'"
-                           class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none transition">
-                    <p x-show="errors.regEmail" x-text="errors.regEmail" class="text-[11px] font-medium text-red-500 mt-1"></p>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">
-                        Mật khẩu <span class="text-red-500">*</span>
-                    </label>
-                    <div class="flex items-center h-11 px-3.5 rounded-xl border bg-white transition"
-                         :class="errors.regPassword ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus-within:border-[#1A2536] focus-within:ring-2 focus-within:ring-slate-100'">
-                        <input :type="showRegPass ? 'text' : 'password'" x-ref="regPasswordInput" name="password" x-model="reg.password"
-                               @blur="validateRegField('password')" @input="if(errors.regPassword) validateRegField('password')"
-                               placeholder="Tối thiểu 6 ký tự" autocomplete="new-password"
-                               class="w-full text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none">
-                        <button type="button" @click="showRegPass = !showRegPass" class="text-slate-500 hover:text-slate-700 pl-2 text-xs font-semibold">
-                            <span x-text="showRegPass ? 'Ẩn' : 'Hiện'"></span>
-                        </button>
-                    </div>
-                    <!-- Thanh đánh giá độ mạnh mật khẩu -->
-                    <div x-show="reg.password.length > 0" x-cloak class="mt-1.5 flex items-center gap-2">
-                        <div class="flex-1 grid grid-cols-3 gap-1 h-1">
-                            <div class="rounded-full transition" :class="passwordStrength >= 1 ? (passwordStrength === 1 ? 'bg-red-400' : (passwordStrength === 2 ? 'bg-amber-400' : 'bg-emerald-500')) : 'bg-slate-200'"></div>
-                            <div class="rounded-full transition" :class="passwordStrength >= 2 ? (passwordStrength === 2 ? 'bg-amber-400' : 'bg-emerald-500') : 'bg-slate-200'"></div>
-                            <div class="rounded-full transition" :class="passwordStrength >= 3 ? 'bg-emerald-500' : 'bg-slate-200'"></div>
+                    <a href="/" class="inline-flex items-center gap-2">
+                        <div class="text-right leading-tight">
+                            <span class="block text-sm font-black tracking-tight text-[#1A2536]">NT Logistics</span>
+                            <span class="block text-[10px] font-semibold text-[#1A2536]/75">Giao nhận toàn quốc</span>
                         </div>
-                        <span class="text-[10px] font-semibold"
-                              :class="passwordStrength === 1 ? 'text-red-500' : (passwordStrength === 2 ? 'text-amber-600' : 'text-emerald-600')"
-                              x-text="passwordStrength === 1 ? 'Yếu' : (passwordStrength === 2 ? 'Trung bình' : 'Mạnh')"></span>
+                        <img src="/static/logo-nt-app.png" alt="NT Logistics" class="h-9 w-9 rounded-xl object-contain bg-white p-0.5 shadow-xs">
+                    </a>
+                </div>
+
+                <!-- Khu vực Hero: Đăng nhập / Quên mật khẩu -->
+                <div x-show="mode !== 'register'" class="mt-3 flex items-center justify-between relative z-10 min-h-[118px]">
+                    <div class="max-w-[58%] z-10">
+                        <span class="inline-block bg-[#1A2536] text-[#FFD400] text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wide">
+                            Cổng khách hàng
+                        </span>
+                        <h1 class="mt-2 text-[21px] font-extrabold text-[#1A2536] leading-tight"
+                            x-text="mode === 'forgot' ? 'Khôi phục mật khẩu' : 'Chào mừng trở lại'"></h1>
+                        <p class="text-xs font-medium text-[#1A2536]/80 mt-1 leading-relaxed"
+                           x-text="mode === 'forgot' ? 'Nhập SĐT hoặc email đã đăng ký để nhận liên kết đặt lại' : 'Quản lý vận đơn, in tem & đối soát COD mọi lúc'"></p>
                     </div>
-                    <p x-show="errors.regPassword" x-text="errors.regPassword" class="text-[11px] font-medium text-red-500 mt-1"></p>
+
+                    <div class="w-36 h-36 absolute -right-2 -bottom-5 pointer-events-none select-none">
+                        <img src="/static/hero-nt-delivery.png"
+                             alt="NT Logistics - Giao hàng toàn quốc"
+                             class="w-full h-full object-contain object-bottom mix-blend-multiply">
+                    </div>
                 </div>
 
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">
-                        Xác nhận mật khẩu <span class="text-red-500">*</span>
-                    </label>
-                    <input :type="showRegPass ? 'text' : 'password'" x-ref="regConfirmInput" name="confirm_password" x-model="reg.confirm_password"
-                           @blur="validateRegField('confirm_password')" @input="if(errors.regConfirm) validateRegField('confirm_password')"
-                           placeholder="Nhập lại mật khẩu" autocomplete="new-password"
-                           :class="errors.regConfirm ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536] focus:ring-2 focus:ring-slate-100'"
-                           class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none transition">
-                    <p x-show="errors.regConfirm" x-text="errors.regConfirm" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                <!-- Khu vực Hero gọn nhẹ khi ở chế độ Đăng ký -->
+                <div x-show="mode === 'register'" x-cloak class="mt-4 pb-1 relative z-10">
+                    <span class="inline-block bg-[#1A2536] text-[#FFD400] text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wide">
+                        Dành cho Shop mới
+                    </span>
+                    <h1 class="mt-1.5 text-[20px] font-extrabold text-[#1A2536] leading-tight">
+                        Tạo tài khoản gửi hàng
+                    </h1>
+                    <p class="text-xs font-medium text-[#1A2536]/80 mt-0.5">
+                        Đăng ký bằng số điện thoại chỉ trong 15 giây
+                    </p>
                 </div>
-
-                <button type="submit" :disabled="submitting"
-                        class="w-full h-12 bg-[#FFD400] hover:bg-[#f2c900] disabled:opacity-60 active:scale-[0.99] text-[#1A2536] font-extrabold text-sm rounded-xl shadow-xs transition flex items-center justify-center gap-2 mt-1">
-                    <span x-show="submitting" x-cloak class="w-4 h-4 border-2 border-[#1A2536] border-t-transparent rounded-full animate-spin"></span>
-                    <span x-text="submitting ? 'Đang tạo tài khoản...' : 'Tạo tài khoản ngay'"></span>
-                </button>
-            </form>
-
-            <!-- 6. FORM QUÊN MẬT KHẨU (SĐT hoặc Email) -->
-            <form x-show="mode === 'forgot'" x-cloak x-ref="forgotForm" action="/auth/forgot-password" method="POST" novalidate
-                  @submit.prevent="submitForgot()" class="space-y-3.5">
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">
-                        Số điện thoại hoặc Email đã đăng ký <span class="text-red-500">*</span>
-                    </label>
-                    <input type="text" x-ref="forgotInput" name="identifier" x-model="forgotIdentifier"
-                           @blur="validateForgotIdentifier()" @input="if(errors.forgotIdentifier) validateForgotIdentifier()"
-                           placeholder="VD: 0901234567 hoặc name@example.com" autocomplete="username"
-                           :class="errors.forgotIdentifier ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536] focus:ring-2 focus:ring-slate-100'"
-                           class="w-full h-12 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none transition">
-                    <p x-show="errors.forgotIdentifier" x-text="errors.forgotIdentifier" class="text-[11px] font-medium text-red-500 mt-1"></p>
-                </div>
-                <button type="submit" :disabled="submitting"
-                        class="w-full h-12 bg-[#1A2536] hover:bg-[#24334a] disabled:opacity-60 text-white font-bold text-sm rounded-xl transition flex items-center justify-center gap-2">
-                    <span x-show="submitting" x-cloak class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                    <span x-text="submitting ? 'Đang gửi...' : 'Gửi liên kết khôi phục'"></span>
-                </button>
-            </form>
-
-            <!-- 7. Chuyển đổi chế độ -->
-            <div class="text-center mt-4 text-xs text-slate-600">
-                <template x-if="mode === 'login'">
-                    <p>Bạn chưa có tài khoản? <button type="button" @click="switchMode('register')" class="font-bold text-sky-600 hover:underline">Đăng ký ngay</button></p>
-                </template>
-                <template x-if="mode === 'register'">
-                    <p>Đã có tài khoản? <button type="button" @click="switchMode('login')" class="font-bold text-sky-600 hover:underline">Quay lại Đăng nhập</button></p>
-                </template>
-                <template x-if="mode === 'forgot'">
-                    <p>Nhớ ra mật khẩu rồi? <button type="button" @click="switchMode('login')" class="font-bold text-sky-600 hover:underline">Quay lại Đăng nhập</button></p>
-                </template>
             </div>
 
-            <!-- 8. Đăng nhập nhanh qua Google / Facebook -->
-            <div class="mt-4">
-                <div class="relative flex py-2 items-center">
-                    <div class="flex-grow border-t border-slate-200"></div>
-                    <span class="shrink mx-3 text-[11px] font-medium text-slate-400">Hoặc tiếp tục với</span>
-                    <div class="flex-grow border-t border-slate-200"></div>
-                </div>
+            <!-- 2. THẺ FORM NỔI BO GÓC MỀM MẠI -->
+            <div class="px-4 -mt-9 relative z-20">
+                <div class="bg-white rounded-3xl p-5 shadow-[0_8px_30px_rgba(26,37,54,0.08)] border border-slate-100">
 
-                <div class="grid grid-cols-2 gap-3 mt-1.5">
-                    <a href="/auth/oauth/google?next={{ resolved_next | urlencode }}"
-                       class="flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24">
-                            <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"/>
-                            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.7-.2-2.5H12v4.8h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.8z"/>
-                            <path fill="#FBBC05" d="M5.3 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.6 7.4C.6 9.4 0 11.6 0 14s.6 4.6 1.6 6.6l3.7-2.8z"/>
-                            <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 21 7.4 24 12 24z"/>
-                        </svg>
-                        <span>Google</span>
-                    </a>
+                    <!-- Thanh chuyển Tab Đăng nhập / Đăng ký (Segmented Control) -->
+                    <div x-show="mode !== 'forgot'"
+                         class="grid grid-cols-2 p-1 rounded-2xl bg-[#F5F6F8] border border-slate-200/70 mb-4">
+                        <button type="button" @click="switchMode('login')"
+                                :class="mode === 'login' ? 'bg-[#1A2536] text-white shadow-xs font-extrabold' : 'text-slate-600 hover:text-[#1A2536] font-semibold'"
+                                class="py-2.5 rounded-xl text-xs transition">
+                            Đăng nhập
+                        </button>
+                        <button type="button" @click="switchMode('register')"
+                                :class="mode === 'register' ? 'bg-[#1A2536] text-white shadow-xs font-extrabold' : 'text-slate-600 hover:text-[#1A2536] font-semibold'"
+                                class="py-2.5 rounded-xl text-xs transition">
+                            Đăng ký Shop
+                        </button>
+                    </div>
 
-                    <a href="/auth/oauth/facebook?next={{ resolved_next | urlencode }}"
-                       class="flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition">
-                        <svg class="w-4 h-4 text-[#1877F2]" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                    <!-- Thanh tiêu đề nhỏ khi ở chế độ Quên mật khẩu -->
+                    <div x-show="mode === 'forgot'" x-cloak class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+                        <span class="text-xs font-extrabold text-[#1A2536]">Đặt lại mật khẩu</span>
+                        <button type="button" @click="switchMode('login')"
+                                class="text-xs font-bold text-slate-500 hover:text-[#1A2536] flex items-center gap-1">
+                            <span>← Quay lại đăng nhập</span>
+                        </button>
+                    </div>
+
+                    <!-- 3. Thông báo lỗi / thành công -->
+                    {% if (error is defined and error) or request.query_params.get('error') %}
+                    <div class="mb-4 p-3 rounded-2xl bg-red-50 text-red-700 text-xs font-medium border border-red-200 flex items-start gap-2">
+                        <svg class="w-4 h-4 shrink-0 mt-0.5 text-red-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
-                        <span>Facebook</span>
-                    </a>
+                        <span>{{ error if (error is defined and error) else request.query_params.get('error') }}</span>
+                    </div>
+                    {% endif %}
+
+                    {% if success is defined and success %}
+                    <div class="mb-4 p-3 rounded-2xl bg-emerald-50 text-emerald-700 text-xs font-medium border border-emerald-200 flex items-start gap-2">
+                        <svg class="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                        </svg>
+                        <span>{{ success }}</span>
+                    </div>
+                    {% endif %}
+
+                    <div x-show="infoNotice" x-cloak
+                         class="mb-4 p-3 rounded-2xl bg-amber-50 text-amber-900 text-xs font-medium border border-amber-200 flex items-center justify-between gap-2">
+                        <span x-text="infoNotice"></span>
+                        <button type="button" @click="infoNotice = ''" class="font-bold px-1 text-amber-700">✕</button>
+                    </div>
+
+                    <!-- 4. FORM ĐĂNG NHẬP -->
+                    <form x-show="mode === 'login'" x-ref="loginForm" action="/auth/login" method="POST" novalidate
+                          @submit.prevent="submitLogin()" class="space-y-3.5">
+                        <input type="hidden" name="next_url" value="{{ resolved_next }}">
+
+                        <div>
+                            <label class="block text-xs font-bold text-[#1A2536] mb-1.5">
+                                Số điện thoại hoặc Email <span class="text-red-500">*</span>
+                            </label>
+                            <div class="flex items-center h-12 px-3.5 rounded-xl bg-white border transition"
+                                 :class="errors.loginIdentifier ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus-within:border-[#1A2536] focus-within:ring-2 focus-within:ring-[#FFD400]/30'">
+                                <svg x-show="!login.identifier.includes('@')" class="w-4 h-4 mr-2.5 shrink-0"
+                                     :class="errors.loginIdentifier ? 'text-red-500' : 'text-slate-400'"
+                                     fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/>
+                                </svg>
+                                <svg x-show="login.identifier.includes('@')" x-cloak class="w-4 h-4 mr-2.5 shrink-0"
+                                     :class="errors.loginIdentifier ? 'text-red-500' : 'text-slate-400'"
+                                     fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+                                </svg>
+                                <input type="text" x-ref="loginIdentifierInput" name="identifier" x-model="login.identifier"
+                                       @blur="validateLoginIdentifier()"
+                                       @input="if(errors.loginIdentifier) validateLoginIdentifier()"
+                                       placeholder="Nhập tài khoản" autocomplete="username"
+                                       class="w-full text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none">
+                                <button type="button" x-show="login.identifier" x-cloak
+                                        @click="login.identifier = ''; delete errors.loginIdentifier; $refs.loginIdentifierInput.focus()"
+                                        class="text-slate-400 hover:text-slate-600 pl-2 text-xs font-bold focus:outline-none">✕</button>
+                            </div>
+                            <p x-show="errors.loginIdentifier" x-text="errors.loginIdentifier"
+                               class="text-[11px] font-medium text-red-500 mt-1"></p>
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="text-xs font-bold text-[#1A2536]">
+                                    Mật khẩu <span class="text-red-500">*</span>
+                                </label>
+                                <button type="button" @click="switchMode('forgot')"
+                                        class="text-xs font-semibold text-amber-700 hover:text-amber-800 hover:underline">
+                                    Quên mật khẩu?
+                                </button>
+                            </div>
+                            <div class="flex items-center h-12 px-3.5 rounded-xl bg-white border transition"
+                                 :class="errors.loginPassword ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus-within:border-[#1A2536] focus-within:ring-2 focus-within:ring-[#FFD400]/30'">
+                                <svg class="w-4 h-4 mr-2.5 shrink-0" :class="errors.loginPassword ? 'text-red-500' : 'text-slate-400'"
+                                     fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                                </svg>
+                                <input :type="showPass ? 'text' : 'password'" x-ref="loginPasswordInput" name="password" x-model="login.password"
+                                       @blur="validateLoginPassword()" @input="if(errors.loginPassword) validateLoginPassword()"
+                                       placeholder="Nhập mật khẩu" autocomplete="current-password"
+                                       class="w-full text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none">
+                                <button type="button" @click="showPass = !showPass" class="text-slate-400 hover:text-slate-700 pl-2 focus:outline-none">
+                                    <svg x-show="!showPass" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                                    </svg>
+                                    <svg x-show="showPass" x-cloak class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                    </svg>
+                                </button>
+                            </div>
+                            <p x-show="errors.loginPassword" x-text="errors.loginPassword"
+                               class="text-[11px] font-medium text-red-500 mt-1"></p>
+                        </div>
+
+                        <!-- Nút CTA Vàng thương hiệu + Sinh trắc học -->
+                        <div class="pt-1 flex items-center gap-2.5">
+                            <button type="submit" :disabled="submitting"
+                                    class="flex-1 h-12 bg-[#FFD400] hover:bg-[#f2c900] disabled:opacity-60 active:scale-[0.99] text-[#1A2536] font-extrabold text-sm rounded-xl shadow-xs transition flex items-center justify-center gap-2">
+                                <span x-show="submitting" x-cloak class="w-4 h-4 border-2 border-[#1A2536] border-t-transparent rounded-full animate-spin"></span>
+                                <span x-text="submitting ? 'Đang đăng nhập...' : 'Đăng nhập ngay'"></span>
+                                <svg x-show="!submitting" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+                                </svg>
+                            </button>
+                            <button type="button"
+                                    @click="infoNotice = 'Đăng nhập nhanh bằng sinh trắc học khả dụng sau lần đăng nhập đầu tiên trên thiết bị.'"
+                                    title="Đăng nhập sinh trắc học"
+                                    class="w-12 h-12 rounded-xl bg-[#F5F6F8] hover:bg-slate-200/70 border border-slate-300 flex items-center justify-center text-[#1A2536] transition shrink-0">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- 5. FORM ĐĂNG KÝ TÀI KHOẢN -->
+                    <form x-show="mode === 'register'" x-cloak x-ref="registerForm" action="/auth/register" method="POST" novalidate
+                          @submit.prevent="submitRegister()" class="space-y-3">
+                        <input type="hidden" name="next_url" value="{{ resolved_next }}">
+
+                        <div>
+                            <label class="block text-xs font-bold text-[#1A2536] mb-1">
+                                Họ và tên / Tên Shop <span class="text-red-500">*</span>
+                            </label>
+                            <input type="text" x-ref="regNameInput" name="full_name" x-model="reg.full_name"
+                                   @blur="validateRegField('full_name')" @input="if(errors.regName) validateRegField('full_name')"
+                                   placeholder="VD: Shop Thời Trang An Nhiên" autocomplete="name"
+                                   :class="errors.regName ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536] focus:ring-2 focus:ring-[#FFD400]/30'"
+                                   class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none transition">
+                            <p x-show="errors.regName" x-text="errors.regName" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-[#1A2536] mb-1">
+                                Số điện thoại đăng nhập <span class="text-red-500">*</span>
+                            </label>
+                            <input type="tel" x-ref="regPhoneInput" name="phone" x-model="reg.phone"
+                                   @blur="validateRegField('phone')" @input="if(errors.regPhone) validateRegField('phone')"
+                                   placeholder="VD: 0901234567" autocomplete="tel"
+                                   :class="errors.regPhone ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536] focus:ring-2 focus:ring-[#FFD400]/30'"
+                                   class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none transition">
+                            <p x-show="errors.regPhone" x-text="errors.regPhone" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-[#1A2536] mb-1">
+                                Email khôi phục mật khẩu <span class="font-normal text-slate-400">(không bắt buộc)</span>
+                            </label>
+                            <input type="email" x-ref="regEmailInput" name="email" x-model="reg.email"
+                                   @blur="validateRegField('email')" @input="if(errors.regEmail) validateRegField('email')"
+                                   placeholder="name@example.com" autocomplete="email"
+                                   :class="errors.regEmail ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536] focus:ring-2 focus:ring-[#FFD400]/30'"
+                                   class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none transition">
+                            <p x-show="errors.regEmail" x-text="errors.regEmail" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-[#1A2536] mb-1">
+                                Mật khẩu <span class="text-red-500">*</span>
+                            </label>
+                            <div class="flex items-center h-11 px-3.5 rounded-xl border bg-white transition"
+                                 :class="errors.regPassword ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus-within:border-[#1A2536] focus-within:ring-2 focus-within:ring-[#FFD400]/30'">
+                                <input :type="showRegPass ? 'text' : 'password'" x-ref="regPasswordInput" name="password" x-model="reg.password"
+                                       @blur="validateRegField('password')" @input="if(errors.regPassword) validateRegField('password')"
+                                       placeholder="Tối thiểu 6 ký tự" autocomplete="new-password"
+                                       class="w-full text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none">
+                                <button type="button" @click="showRegPass = !showRegPass" class="text-slate-500 hover:text-slate-800 pl-2 text-xs font-bold">
+                                    <span x-text="showRegPass ? 'Ẩn' : 'Hiện'"></span>
+                                </button>
+                            </div>
+                            <!-- Thanh đánh giá độ mạnh mật khẩu -->
+                            <div x-show="reg.password.length > 0" x-cloak class="mt-1.5 flex items-center gap-2">
+                                <div class="flex-1 grid grid-cols-3 gap-1 h-1">
+                                    <div class="rounded-full transition" :class="passwordStrength >= 1 ? (passwordStrength === 1 ? 'bg-red-400' : (passwordStrength === 2 ? 'bg-amber-400' : 'bg-emerald-500')) : 'bg-slate-200'"></div>
+                                    <div class="rounded-full transition" :class="passwordStrength >= 2 ? (passwordStrength === 2 ? 'bg-amber-400' : 'bg-emerald-500') : 'bg-slate-200'"></div>
+                                    <div class="rounded-full transition" :class="passwordStrength >= 3 ? 'bg-emerald-500' : 'bg-slate-200'"></div>
+                                </div>
+                                <span class="text-[10px] font-bold"
+                                      :class="passwordStrength === 1 ? 'text-red-500' : (passwordStrength === 2 ? 'text-amber-600' : 'text-emerald-600')"
+                                      x-text="passwordStrength === 1 ? 'Yếu' : (passwordStrength === 2 ? 'Trung bình' : 'Mạnh')"></span>
+                            </div>
+                            <p x-show="errors.regPassword" x-text="errors.regPassword" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-[#1A2536] mb-1">
+                                Xác nhận mật khẩu <span class="text-red-500">*</span>
+                            </label>
+                            <input :type="showRegPass ? 'text' : 'password'" x-ref="regConfirmInput" name="confirm_password" x-model="reg.confirm_password"
+                                   @blur="validateRegField('confirm_password')" @input="if(errors.regConfirm) validateRegField('confirm_password')"
+                                   placeholder="Nhập lại mật khẩu" autocomplete="new-password"
+                                   :class="errors.regConfirm ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536] focus:ring-2 focus:ring-[#FFD400]/30'"
+                                   class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none transition">
+                            <p x-show="errors.regConfirm" x-text="errors.regConfirm" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                        </div>
+
+                        <button type="submit" :disabled="submitting"
+                                class="w-full h-12 bg-[#FFD400] hover:bg-[#f2c900] disabled:opacity-60 active:scale-[0.99] text-[#1A2536] font-extrabold text-sm rounded-xl shadow-xs transition flex items-center justify-center gap-2 mt-1">
+                            <span x-show="submitting" x-cloak class="w-4 h-4 border-2 border-[#1A2536] border-t-transparent rounded-full animate-spin"></span>
+                            <span x-text="submitting ? 'Đang tạo tài khoản...' : 'Tạo tài khoản ngay'"></span>
+                        </button>
+                    </form>
+
+                    <!-- 6. FORM QUÊN MẬT KHẨU -->
+                    <form x-show="mode === 'forgot'" x-cloak x-ref="forgotForm" action="/auth/forgot-password" method="POST" novalidate
+                          @submit.prevent="submitForgot()" class="space-y-3.5">
+                        <div>
+                            <label class="block text-xs font-bold text-[#1A2536] mb-1.5">
+                                Số điện thoại hoặc Email đã đăng ký <span class="text-red-500">*</span>
+                            </label>
+                            <input type="text" x-ref="forgotInput" name="identifier" x-model="forgotIdentifier"
+                                   @blur="validateForgotIdentifier()" @input="if(errors.forgotIdentifier) validateForgotIdentifier()"
+                                   placeholder="Nhập tài khoản" autocomplete="username"
+                                   :class="errors.forgotIdentifier ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536] focus:ring-2 focus:ring-[#FFD400]/30'"
+                                   class="w-full h-12 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none transition">
+                            <p x-show="errors.forgotIdentifier" x-text="errors.forgotIdentifier" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                        </div>
+                        <button type="submit" :disabled="submitting"
+                                class="w-full h-12 bg-[#FFD400] hover:bg-[#f2c900] disabled:opacity-60 text-[#1A2536] font-extrabold text-sm rounded-xl shadow-xs transition flex items-center justify-center gap-2">
+                            <span x-show="submitting" x-cloak class="w-4 h-4 border-2 border-[#1A2536] border-t-transparent rounded-full animate-spin"></span>
+                            <span x-text="submitting ? 'Đang gửi...' : 'Gửi liên kết khôi phục'"></span>
+                        </button>
+                    </form>
+
+                    <!-- 7. Đăng nhập nhanh qua Google / Facebook -->
+                    <div x-show="mode !== 'forgot'" class="mt-5">
+                        <div class="relative flex py-2 items-center">
+                            <div class="flex-grow border-t border-slate-200"></div>
+                            <span class="shrink mx-3 text-[11px] font-semibold text-slate-400">Hoặc tiếp tục với</span>
+                            <div class="flex-grow border-t border-slate-200"></div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 mt-2">
+                            <a href="/auth/oauth/google?next={{ resolved_next | urlencode }}"
+                               class="flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 bg-white hover:bg-[#F5F6F8] active:scale-[0.99] text-xs font-bold text-[#1A2536] transition">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24">
+                                    <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"/>
+                                    <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.7-.2-2.5H12v4.8h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.8z"/>
+                                    <path fill="#FBBC05" d="M5.3 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.6 7.4C.6 9.4 0 11.6 0 14s.6 4.6 1.6 6.6l3.7-2.8z"/>
+                                    <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 21 7.4 24 12 24z"/>
+                                </svg>
+                                <span>Google</span>
+                            </a>
+
+                            <a href="/auth/oauth/facebook?next={{ resolved_next | urlencode }}"
+                               class="flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 bg-white hover:bg-[#F5F6F8] active:scale-[0.99] text-xs font-bold text-[#1A2536] transition">
+                                <svg class="w-4 h-4 text-[#1877F2]" fill="currentColor" viewBox="0 0 24 24">
+                                    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                                </svg>
+                                <span>Facebook</span>
+                            </a>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <!-- 9. Chân trang gọn gàng -->
-        <div class="mt-5 pt-3 border-t border-slate-100 text-center space-y-1">
-            <p class="text-[11px] text-slate-400 leading-relaxed">
-               Khi đăng nhập, bạn đồng ý với
-                <a href="#" class="text-slate-600 font-semibold underline">Điều khoản & Chính sách</a> của NT Logistics.
+        <!-- 8. CHÂN TRANG GỌN GÀNG -->
+        <div class="px-5 py-5 text-center space-y-1.5">
+            <p class="text-[11px] text-slate-500 leading-relaxed">
+                Khi tiếp tục, bạn đồng ý với
+                <a href="#" class="text-[#1A2536] font-bold underline">Điều khoản & Chính sách</a> của NT Logistics.
             </p>
-            <p class="text-[11px] font-semibold text-slate-500">
-                Hotline hỗ trợ: <span class="text-[#1A2536]">1900 636 688</span> • v1.0.0
-            </p>
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600 shadow-2xs">
+                <span>Hotline CSKH: <strong class="text-[#1A2536]">1900 636 688</strong></span>
+                <span class="text-slate-300">•</span>
+                <span class="text-slate-400">v1.0.0</span>
+            </div>
         </div>
     </div>
 
@@ -363,7 +408,6 @@
         }
 
         const emailRegex = /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/;
-        // Di động 10 số (03/05/07/08/09) + máy bàn 11 số (02x)
         const vnPhoneRegex = /^0(2\d{9}|[35789]\d{8})$/;
 
         function normalizePhone(raw) {

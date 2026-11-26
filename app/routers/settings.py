@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
+from app.cache import invalidate, invalidate_prefix
 from app.database import supabase_admin
 from app.dependencies import get_current_user
 from app.services.nhattin import nhattin_service
@@ -63,9 +64,15 @@ class PricingUpdatePayload(BaseModel):
     return_doc_fee: float = Field(default=15000, ge=0)
     vat_pct: float = Field(default=0.0, ge=0, le=30)
 
+    # CÁC CỘT CẤU HÌNH BANNER QUẢNG CÁO MỚI
+    promo_badge: str = Field(default="Ưu đãi khách mới", max_length=60)
+    promo_title: str = Field(default="Đồng giá nội tỉnh chỉ từ 15.000đ", max_length=120)
+    promo_desc: str = Field(default="Miễn phí thu hộ COD & hoàn hàng nhanh", max_length=200)
+    promo_icon: str = Field(default="lightning", max_length=30)
+    promo_is_active: bool = Field(default=True)
 
 @router.get("/settings", response_class=HTMLResponse)
-async def settings_page(request: Request, user: dict = Depends(get_current_user)):
+def settings_page(request: Request, user: dict = Depends(get_current_user)):
     pricing = nhattin_service.get_pricing_config()
     return templates.TemplateResponse(
         request=request,
@@ -80,22 +87,34 @@ async def settings_page(request: Request, user: dict = Depends(get_current_user)
 
 
 @router.get("/admin", response_class=HTMLResponse)
-async def admin_dashboard_page(request: Request, user: dict = Depends(get_current_user)):
+def admin_dashboard_page(request: Request, user: dict = Depends(get_current_user)):
     if not _is_admin(user):
         return RedirectResponse(url="/settings", status_code=302)
 
     pricing = nhattin_service.get_pricing_config()
 
-    # Thống kê nhanh toàn sàn cho chủ App
+    # Thống kê nhanh toàn sàn cho chủ App (loại trừ đơn nháp & đơn đã hủy khỏi doanh thu/COD)
     stats = {"total_bills": 0, "total_cod": 0.0, "total_app_fee": 0.0, "total_shops": 0}
     try:
-        bills_res = supabase_admin.table("bills").select("id, cod_amount").execute()
+        bills_res = (
+            supabase_admin.table("bills")
+            .select("id, cod_amount, status_id, bill_fees(total_fee)")
+            .execute()
+        )
         bills = bills_res.data or []
-        stats["total_bills"] = len(bills)
-        stats["total_cod"] = sum(float(b.get("cod_amount") or 0) for b in bills)
+        valid_bills = [b for b in bills if int(b.get("status_id") or 0) not in (11, 12)]
 
-        fees_res = supabase_admin.table("bill_fees").select("total_fee").execute()
-        stats["total_app_fee"] = sum(float(f.get("total_fee") or 0) for f in (fees_res.data or []))
+        stats["total_bills"] = len(valid_bills)
+        stats["total_cod"] = sum(float(b.get("cod_amount") or 0) for b in valid_bills)
+
+        total_fee = 0.0
+        for b in valid_bills:
+            bf = b.get("bill_fees")
+            if isinstance(bf, list) and bf:
+                total_fee += float(bf[0].get("total_fee") or 0)
+            elif isinstance(bf, dict):
+                total_fee += float(bf.get("total_fee") or 0)
+        stats["total_app_fee"] = total_fee
 
         profiles_res = supabase_admin.table("profiles").select("id").execute()
         stats["total_shops"] = len(profiles_res.data or [])
@@ -115,7 +134,7 @@ async def admin_dashboard_page(request: Request, user: dict = Depends(get_curren
 
 
 @router.get("/api/settings/profile")
-async def get_profile_settings(user: dict = Depends(get_current_user)):
+def get_profile_settings(user: dict = Depends(get_current_user)):
     profile = user.get("profile") or {}
     return {
         "email": user.get("email", ""),
@@ -124,7 +143,7 @@ async def get_profile_settings(user: dict = Depends(get_current_user)):
 
 
 @router.post("/api/settings/profile")
-async def update_profile_settings(payload: ProfileSettingsPayload, user: dict = Depends(get_current_user)):
+def update_profile_settings(payload: ProfileSettingsPayload, user: dict = Depends(get_current_user)):
     user_id = str(user["id"])
     order_defaults = dict(payload.default_order_settings or {})
     order_defaults["service_id"] = 91
@@ -153,11 +172,15 @@ async def update_profile_settings(payload: ProfileSettingsPayload, user: dict = 
             raise HTTPException(status_code=400, detail="Số điện thoại này đã được sử dụng bởi tài khoản khác.")
         raise HTTPException(status_code=500, detail=f"Lỗi cập nhật hồ sơ: {err_msg}")
 
+    # Xóa cache profile & session trong RAM để hiển thị dữ liệu mới ngay lập tức
+    invalidate(f"profile:{user_id}")
+    invalidate_prefix("auth_session:")
+
     return {"ok": True, "message": "Đã lưu cài đặt Shop thành công."}
 
 
 @router.post("/api/settings/pricing")
-async def update_pricing_config(payload: PricingUpdatePayload, user: dict = Depends(get_current_user)):
+def update_pricing_config(payload: PricingUpdatePayload, user: dict = Depends(get_current_user)):
     if not _is_admin(user):
         raise HTTPException(status_code=403, detail="Chỉ quản trị viên chủ App mới có quyền chỉnh sửa bảng giá.")
 
@@ -167,6 +190,10 @@ async def update_pricing_config(payload: PricingUpdatePayload, user: dict = Depe
     data["updated_at"] = datetime.now(timezone.utc).isoformat()
 
     res = supabase_admin.table("pricing_configs").upsert(data).execute()
+
+    # Xóa cache bảng giá để tính cước mới ngay lập tức
+    invalidate("pricing_configs")
+
     return {
         "ok": True,
         "message": "Đã cập nhật bảng giá Dịch vụ Tiết kiệm cho toàn hệ thống!",

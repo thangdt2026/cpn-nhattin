@@ -53,7 +53,7 @@
             <button type="button" @click="activeTab = 'pricing'"
                     class="py-2.5 px-2 rounded-xl transition text-center"
                     :class="activeTab === 'pricing' ? 'bg-[#FFD400] text-[#1A2536] font-extrabold' : 'text-slate-600'">
-                Bảng giá App
+                Bảng giá & Banner
             </button>
             <button type="button" @click="activeTab = 'ntl'"
                     class="py-2.5 px-2 rounded-xl transition text-center"
@@ -69,10 +69,11 @@
     </div>
 
     <!-- ==================================================================== -->
-    <!-- TAB 1: CẤU HÌNH BẢNG GIÁ DỊCH VỤ TIẾT KIỆM TOÀN HỆ THỐNG            -->
+    <!-- TAB 1: CẤU HÌNH BẢNG GIÁ & BANNER QUẢNG BÁ TOÀN HỆ THỐNG             -->
     <!-- ==================================================================== -->
     <form x-show="activeTab === 'pricing'" @submit.prevent="savePricing()" class="px-4 mt-4 space-y-3.5">
 
+        <!-- 1. QUY TẮC QUY ĐỔI & NẤC CÂN -->
         <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-3">
             <div class="flex items-center justify-between">
                 <h3 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">1. Quy tắc quy đổi & Nấc cân</h3>
@@ -98,6 +99,7 @@
             </div>
         </div>
 
+        <!-- 2. ĐƠN GIÁ 7 TUYẾN -->
         <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-2.5">
             <h3 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">2. Đơn giá 7 tuyến (VNĐ)</h3>
             <div class="grid grid-cols-12 gap-2 text-[11px] font-bold text-slate-500 pb-1 border-b border-slate-100">
@@ -121,6 +123,7 @@
             </template>
         </div>
 
+        <!-- 3. PHỤ PHÍ & DỊCH VỤ GIA TĂNG -->
         <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-3">
             <h3 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">3. Phụ phí & Dịch vụ gia tăng</h3>
             <div class="grid grid-cols-2 gap-2.5">
@@ -157,9 +160,78 @@
             </div>
         </div>
 
+        <!-- 4. BANNER QUẢNG BÁ DỊCH VỤ (TRANG CHỦ) -->
+        <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                <div>
+                    <h3 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">4. Banner quảng bá (Trang chủ)</h3>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Hiển thị ưu đãi / thông báo nổi bật trên trang chủ</p>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input type="checkbox" x-model="pricing.promo_is_active" class="sr-only peer">
+                    <div class="w-10 h-5 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1A2536]"></div>
+                    <span class="ml-1.5 text-[11px] font-bold text-slate-700" x-text="pricing.promo_is_active ? 'Bật' : 'Tắt'"></span>
+                </label>
+            </div>
+
+            <div class="space-y-2.5" :class="!pricing.promo_is_active && 'opacity-50 pointer-events-none'">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nhãn (Badge)</label>
+                        <input type="text" x-model="pricing.promo_badge" placeholder="VD: Ưu đãi khách mới"
+                               class="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Biểu tượng (Icon)</label>
+                        <select x-model="pricing.promo_icon"
+                                class="w-full h-10 px-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900">
+                            <option value="lightning">Tia sét (Ưu đãi)</option>
+                            <option value="gift">Hộp quà (Quà tặng)</option>
+                            <option value="star">Ngôi sao (Nổi bật)</option>
+                            <option value="truck">Xe tải (Vận chuyển)</option>
+                            <option value="tag">Thẻ giảm giá (Voucher)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tiêu đề chính</label>
+                    <input type="text" x-model="pricing.promo_title" placeholder="VD: Đồng giá nội tỉnh chỉ từ 15.000đ"
+                           class="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Mô tả ngắn</label>
+                    <input type="text" x-model="pricing.promo_desc" placeholder="VD: Miễn phí thu hộ COD & hoàn hàng nhanh"
+                           class="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-medium text-slate-900">
+                </div>
+
+                <!-- Khung xem trước trực tiếp (Live Preview) -->
+                <div class="pt-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Xem trước hiển thị</span>
+                    <div class="bg-gradient-to-r from-[#FFD400] via-[#ffe047] to-[#fff199] rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <span class="inline-block bg-[#1A2536] text-[#FFD400] text-[10px] font-bold px-2 py-0.5 rounded-full uppercase"
+                                  x-text="pricing.promo_badge || 'Ưu đãi'"></span>
+                            <h4 class="text-xs font-extrabold text-[#1A2536] mt-1 truncate"
+                                x-text="pricing.promo_title || 'Tiêu đề khuyến mãi'"></h4>
+                            <p class="text-[11px] text-[#1A2536]/80 mt-0.5 truncate"
+                               x-text="pricing.promo_desc || 'Mô tả chi tiết chương trình'"></p>
+                        </div>
+                        <div class="w-10 h-10 rounded-full bg-white/60 flex items-center justify-center shrink-0 text-[#1A2536]">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- NÚT LƯU TỔNG CHO TAB 1 -->
         <button type="submit" :disabled="savingPricing"
                 class="w-full bg-[#1A2536] hover:bg-[#24334a] disabled:opacity-60 text-white font-bold text-sm py-3.5 rounded-2xl shadow-sm transition">
-            <span x-text="savingPricing ? 'Đang lưu bảng giá...' : 'Lưu Bảng Giá Dịch Vụ Tiết Kiệm'"></span>
+            <span x-text="savingPricing ? 'Đang lưu cấu hình...' : 'Lưu Bảng Giá & Banner Trang Chủ'"></span>
         </button>
     </form>
 

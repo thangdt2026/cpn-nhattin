@@ -125,8 +125,7 @@ class NhatTinService:
         try:
             res = (
                 supabase_admin.table("pricing_configs")
-                .select("*")
-                .eq("id", "default")
+                .select("promo_badge, promo_title, promo_desc, promo_icon, promo_is_active")
                 .limit(1)
                 .execute()
             )

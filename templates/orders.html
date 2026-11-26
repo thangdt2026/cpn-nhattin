@@ -2,19 +2,56 @@
 {% block title %}Quản lý vận đơn - NT Logistics{% endblock %}
 
 {% block content %}
-<div x-data="ordersApp()" x-init="init()" class="pb-24">
+<div x-data="ordersApp()" x-init="init()" class="pb-28">
+
+    <!-- Thông báo nổi (Live Toast) khi có cập nhật mới từ thiết bị khác hoặc Webhook -->
+    <div x-show="liveAlert.show" x-cloak
+         class="fixed top-4 right-4 z-[90] max-w-xs bg-[#1A2536] text-white p-3.5 rounded-2xl shadow-xl border border-[#FFD400]">
+        <div class="text-xs font-extrabold text-[#FFD400]" x-text="liveAlert.title"></div>
+        <div class="text-[11px] text-slate-200 mt-0.5" x-text="liveAlert.body"></div>
+    </div>
 
     <!-- Header cố định -->
     <div class="sticky top-0 z-30 bg-[#FFD400] px-4 pt-4 pb-3 shadow-xs">
         <div class="flex items-center justify-between gap-2">
             <div>
                 <h1 class="text-base font-extrabold text-[#1A2536] leading-tight">Quản lý vận đơn</h1>
-                <p class="text-[11px] font-medium text-[#1A2536]/80">Tra cứu hành trình & đối soát cước phí</p>
+                <p class="text-[11px] font-medium text-[#1A2536]/80">Tra cứu hành trình, in tem & thông báo</p>
             </div>
-            <a href="/orders/create"
-               class="h-9 px-3.5 rounded-xl bg-[#1A2536] hover:bg-[#24334a] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition shrink-0">
-                <span>+ Tạo đơn</span>
-            </a>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <!-- Nút Chuông Thông Báo (In-App + Push Notification) -->
+                <button type="button" @click="openNotifications()"
+                        class="relative w-9 h-9 rounded-xl bg-white/90 hover:bg-white text-[#1A2536] flex items-center justify-center shadow-2xs transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                    </svg>
+                    <span x-show="unreadCount > 0" x-cloak
+                          class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center"
+                          x-text="unreadCount > 9 ? '9+' : unreadCount"></span>
+                </button>
+
+                <a href="/orders/create"
+                   class="h-9 px-3.5 rounded-xl bg-[#1A2536] hover:bg-[#24334a] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition">
+                    <span>+ Tạo đơn</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Banner nhắc bật thông báo đẩy trên điện thoại nếu chưa cấp quyền -->
+        <div x-show="showPushBanner" x-cloak
+             class="mt-2.5 bg-[#1A2536] text-white rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+            <div class="leading-snug">
+                <span class="font-bold text-[#FFD400]">Nhận thông báo khi đơn đổi trạng thái:</span>
+                <span class="text-slate-200" x-text="isIosSafariNotStandalone ? 'Bấm Chia sẻ → Thêm vào MH chính để nhận thông báo đẩy.' : 'Bật thông báo đẩy về điện thoại ngay.'"></span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button x-show="!isIosSafariNotStandalone" type="button" @click="enablePushNotifications()"
+                        class="px-2.5 py-1 rounded-lg bg-[#FFD400] text-[#1A2536] font-extrabold">
+                    Bật ngay
+                </button>
+                <button type="button" @click="dismissPushBanner()" class="text-slate-400 hover:text-white px-1">✕</button>
+            </div>
         </div>
 
         <!-- Ô tìm kiếm nhanh -->
@@ -44,8 +81,33 @@
         </div>
     </div>
 
+    <!-- Thanh công cụ chọn tất cả / In hàng loạt -->
+    <div x-show="!loading && orders.length > 0" x-cloak
+         class="px-4 pt-3 flex items-center justify-between gap-2 text-xs">
+        <label class="flex items-center gap-2 font-bold text-slate-700 cursor-pointer select-none">
+            <input type="checkbox" :checked="isAllSelected" @change="toggleSelectAll($event.target.checked)"
+                   class="w-4 h-4 accent-[#1A2536] rounded">
+            <span>Chọn tất cả (<span x-text="orders.length"></span>)</span>
+        </label>
+
+        <div x-show="selectedIds.length > 0" class="flex items-center gap-1.5">
+            <select x-model="bulkPrintSize"
+                    class="h-8 px-2 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800">
+                <option value="a6">Khổ A6</option>
+                <option value="k80">Khổ K80</option>
+                <option value="a5">Khổ A5</option>
+                <option value="a4">A4 (1 tem)</option>
+                <option value="a4_4up">A4 (Ghép 4)</option>
+            </select>
+            <a :href="'/orders/print?ids=' + selectedIds.join(',') + '&size=' + bulkPrintSize" target="_blank"
+               class="h-8 px-3 rounded-lg bg-[#1A2536] text-[#FFD400] text-[11px] font-extrabold flex items-center gap-1 shadow-xs">
+                <span>In (<span x-text="selectedIds.length"></span>)</span>
+            </a>
+        </div>
+    </div>
+
     <!-- Danh sách vận đơn -->
-    <div class="px-4 mt-3 space-y-3">
+    <div class="px-4 mt-2.5 space-y-3">
         <template x-if="loading">
             <div class="py-12 text-center text-xs font-semibold text-slate-500">
                 Đang tải danh sách vận đơn...
@@ -65,11 +127,17 @@
 
         <template x-for="bill in orders" :key="bill.id">
             <div @click="openDetail(bill.id)"
-                 class="bg-white rounded-2xl p-3.5 border border-slate-200 hover:border-[#1A2536] shadow-2xs transition cursor-pointer space-y-2.5">
+                 :class="selectedIds.includes(bill.id) ? 'border-[#1A2536] ring-1 ring-[#1A2536]' : 'border-slate-200'"
+                 class="bg-white rounded-2xl p-3.5 border hover:border-[#1A2536] shadow-2xs transition cursor-pointer space-y-2.5">
 
-                <!-- Dòng 1: Mã vận đơn + Badge trạng thái -->
+                <!-- Dòng 1: Checkbox + Mã vận đơn + Copy + Badge trạng thái -->
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
+                        <input type="checkbox"
+                               :checked="selectedIds.includes(bill.id)"
+                               @click.stop
+                               @change="toggleSelectOne(bill.id)"
+                               class="w-4 h-4 accent-[#1A2536] rounded shrink-0">
                         <span class="text-xs font-mono font-black text-[#1A2536] tracking-wide truncate" x-text="bill.bill_code"></span>
                         <button type="button" @click.stop="copyCode(bill.bill_code)"
                                 class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-600 shrink-0"
@@ -98,19 +166,69 @@
                     <span class="font-bold text-[#1A2536] shrink-0" x-text="serviceNameById(bill.service_id)"></span>
                 </div>
 
-                <!-- Dòng 4: COD & Tổng cước -->
-                <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl text-xs">
-                    <div>
-                        <span class="text-slate-500">Thu hộ COD:</span>
-                        <strong class="text-emerald-700 ml-1" x-text="formatMoney(bill.cod_amount)"></strong>
+                <!-- Dòng 4: COD, Tổng cước & Nút In tem nhanh -->
+                <div class="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl text-xs">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <div>
+                            <span class="text-slate-500">COD:</span>
+                            <strong class="text-emerald-700" x-text="formatMoney(bill.cod_amount)"></strong>
+                        </div>
+                        <div>
+                            <span class="text-slate-500">Cước:</span>
+                            <strong class="text-[#1A2536]" x-text="formatMoney(bill.fees?.total_fee || 0)"></strong>
+                        </div>
                     </div>
-                    <div>
-                        <span class="text-slate-500">Tổng cước:</span>
-                        <strong class="text-[#1A2536] ml-1" x-text="formatMoney(bill.fees?.total_fee || 0)"></strong>
-                    </div>
+
+                    <a @click.stop :href="'/orders/print?ids=' + bill.id + '&size=' + bulkPrintSize" target="_blank"
+                       class="px-2.5 py-1 rounded-lg bg-[#FFD400] hover:bg-[#f2c900] text-[#1A2536] text-[11px] font-extrabold shrink-0 transition">
+                        In tem
+                    </a>
                 </div>
             </div>
         </template>
+    </div>
+
+    <!-- DRAWER HỘP THƯ THÔNG BÁO (IN-APP NOTIFICATION CENTER) -->
+    <div x-show="notifOpen" x-cloak class="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-black/60">
+        <div @click.away="notifOpen = false"
+             class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl max-h-[85dvh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h3 class="text-sm font-extrabold text-[#1A2536]">Thông báo vận đơn</h3>
+                    <p class="text-[11px] text-slate-500">Cập nhật tự động khi trạng thái đơn thay đổi</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button x-show="pushPermission !== 'granted' && !isIosSafariNotStandalone" type="button"
+                            @click="enablePushNotifications()"
+                            class="px-2.5 py-1 rounded-lg bg-amber-100 text-[#1A2536] text-[11px] font-extrabold">
+                        Bật Push
+                    </button>
+                    <button type="button" @click="notifOpen = false"
+                            class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto divide-y divide-slate-100">
+                <template x-if="notifications.length === 0">
+                    <div class="py-12 text-center px-6 space-y-1.5">
+                        <p class="text-xs font-bold text-slate-600">Chưa có thông báo nào</p>
+                        <p class="text-[11px] text-slate-400">Khi đơn hàng được lấy, đang giao hoặc hoàn tất, thông báo sẽ hiện tại đây và đẩy ra màn hình khóa.</p>
+                    </div>
+                </template>
+
+                <template x-for="n in notifications" :key="n.id">
+                    <div @click="handleNotifClick(n)"
+                         :class="n.is_read ? 'bg-white' : 'bg-amber-50/60'"
+                         class="px-5 py-3.5 hover:bg-slate-50 cursor-pointer transition">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-extrabold text-[#1A2536]" x-text="n.title"></span>
+                            <span class="text-[10px] text-slate-400 shrink-0" x-text="formatDateTime(n.created_at)"></span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-0.5" x-text="n.body"></p>
+                    </div>
+                </template>
+            </div>
+        </div>
     </div>
 
     <!-- MODAL / DRAWER CHI TIẾT VẬN ĐƠN (bill_fees + bill_histories) -->
@@ -262,16 +380,112 @@
                 </div>
             </div>
 
-            <!-- Footer Modal: Nút Hủy đơn nếu còn ở nhóm pending -->
-            <div x-show="detail?.bill && [1, 2, 12, 17].includes(Number(detail.bill.status_id))"
-                 class="shrink-0 px-5 py-3.5 border-t border-slate-100 bg-white flex items-center gap-2.5">
-                <button type="button" @click="cancelCurrentBill()" :disabled="cancelling"
-                        class="w-full h-11 rounded-xl border border-red-300 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold disabled:opacity-60 transition">
-                    <span x-text="cancelling ? 'Đang hủy đơn...' : 'Hủy vận đơn này'"></span>
-                </button>
+            <!-- Footer Modal: Chọn khổ in tem + Sửa đơn & Hủy đơn nếu còn pending -->
+            <div x-show="detail?.bill"
+                 class="shrink-0 px-5 py-3.5 border-t border-slate-100 bg-white space-y-2">
+                <div class="flex items-center gap-2">
+                    <select x-model="detailPrintSize"
+                            class="h-11 px-3 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800">
+                        <option value="a6">Tem A6 (100×150)</option>
+                        <option value="k80">Tem K80 (Nhiệt)</option>
+                        <option value="a5">Khổ A5</option>
+                        <option value="a4">Khổ A4</option>
+                    </select>
+                    <a :href="'/orders/print?ids=' + detail?.bill?.id + '&size=' + detailPrintSize" target="_blank"
+                       class="flex-1 h-11 rounded-xl bg-[#FFD400] hover:bg-[#f2c900] text-[#1A2536] text-xs font-extrabold flex items-center justify-center shadow-2xs transition">
+                        In tem vận đơn
+                    </a>
+                </div>
+
+                <!-- Hàng nút Sửa đơn & Hủy đơn (chỉ hiện khi status_id thuộc nhóm chưa lấy hàng: 1, 2, 12, 17) -->
+                <div x-show="[1, 2, 12, 17].includes(Number(detail?.bill?.status_id))"
+                     class="grid grid-cols-2 gap-2">
+                    <button type="button" @click="openEditModal()"
+                            class="h-10 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-[#1A2536] text-xs font-bold transition">
+                        Sửa thông tin đơn
+                    </button>
+                    <button type="button" @click="cancelCurrentBill()" :disabled="cancelling"
+                            class="h-10 rounded-xl border border-red-300 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold disabled:opacity-60 transition">
+                        <span x-text="cancelling ? 'Đang hủy...' : 'Hủy vận đơn'"></span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
+
+    <!-- MODAL SỬA THÔNG TIN VẬN ĐƠN (Phải nằm bên trong x-data="ordersApp()") -->
+    <div x-show="editOpen" x-cloak class="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/65">
+        <div @click.away="editOpen = false"
+             class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
+
+            <div class="shrink-0 px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] font-semibold text-slate-400">Chỉnh sửa vận đơn</p>
+                    <h3 class="text-sm font-mono font-black text-[#1A2536]" x-text="detail?.bill?.bill_code"></h3>
+                </div>
+                <button type="button" @click="editOpen = false"
+                        class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+            </div>
+
+            <form @submit.prevent="submitEditBill()" class="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Tên người nhận *</label>
+                        <input type="text" x-model="editForm.r_name" required
+                               class="w-full h-10 px-3 rounded-xl border border-slate-300 focus:border-[#1A2536] focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">SĐT người nhận *</label>
+                        <input type="tel" x-model="editForm.r_phone" required
+                               class="w-full h-10 px-3 rounded-xl border border-slate-300 focus:border-[#1A2536] focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Địa chỉ chi tiết (Số nhà, đường) *</label>
+                    <input type="text" x-model="editForm.r_address" required
+                           class="w-full h-10 px-3 rounded-xl border border-slate-300 focus:border-[#1A2536] focus:outline-none">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Tiền thu hộ COD (đ)</label>
+                        <input type="number" min="0" step="1000" x-model.number="editForm.cod_amount"
+                               class="w-full h-10 px-3 rounded-xl border border-slate-300 focus:border-[#1A2536] focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Khối lượng (gram)</label>
+                        <input type="number" min="10" step="10" x-model.number="editForm.weight_gram"
+                               class="w-full h-10 px-3 rounded-xl border border-slate-300 focus:border-[#1A2536] focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Nội dung hàng hóa *</label>
+                    <input type="text" x-model="editForm.cargo_content" required
+                           class="w-full h-10 px-3 rounded-xl border border-slate-300 focus:border-[#1A2536] focus:outline-none">
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Ghi chú giao hàng</label>
+                    <textarea rows="2" x-model="editForm.note"
+                              class="w-full p-3 rounded-xl border border-slate-300 focus:border-[#1A2536] focus:outline-none"></textarea>
+                </div>
+
+                <div class="pt-2 flex items-center gap-2">
+                    <button type="button" @click="editOpen = false"
+                            class="w-1/3 h-11 rounded-xl bg-slate-100 text-slate-700 font-bold">
+                        Đóng
+                    </button>
+                    <button type="submit" :disabled="savingEdit"
+                            class="flex-1 h-11 rounded-xl bg-[#1A2536] text-[#FFD400] font-extrabold disabled:opacity-60">
+                        <span x-text="savingEdit ? 'Đang lưu...' : 'Lưu thay đổi'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
 </div>
 
 <script id="orders-meta-json" type="application/json">{{ {"catalogs": catalogs, "statuses": statuses} | tojson }}</script>
@@ -293,6 +507,20 @@ function ordersApp() {
         copiedCode: '',
         _searchTimer: null,
 
+        // Chọn nhiều đơn & khổ giấy in tem
+        selectedIds: [],
+        bulkPrintSize: 'a6',
+        detailPrintSize: 'a6',
+
+        // Thông báo & Push Notification (Android / iOS PWA)
+        notifOpen: false,
+        notifications: [],
+        unreadCount: 0,
+        lastNotifId: null,
+        liveAlert: { show: false, title: '', body: '' },
+        pushPermission: ('Notification' in window) ? Notification.permission : 'unsupported',
+        pushBannerDismissed: localStorage.getItem('nt_push_banner_dismissed') === '1',
+
         detailOpen: false,
         detailLoading: false,
         detailTab: 'timeline',
@@ -308,8 +536,203 @@ function ordersApp() {
             { key: 'cancelled', label: 'Đã hủy' },
         ],
 
+        // State cho Modal sửa đơn
+        editOpen: false,
+        savingEdit: false,
+        editForm: {
+            r_name: '',
+            r_phone: '',
+            r_address: '',
+            cod_amount: 0,
+            cargo_content: '',
+            weight_gram: 500,
+            note: '',
+        },
+
+        openEditModal() {
+            const b = this.detail?.bill;
+            if (!b) return;
+            this.editForm = {
+                r_name: b.r_name || '',
+                r_phone: b.r_phone || '',
+                r_address: b.r_address || '',
+                cod_amount: Number(b.cod_amount || 0),
+                cargo_content: b.cargo_content || '',
+                weight_gram: Math.round(Number(b.weight || 0.5) * 1000),
+                note: b.note || '',
+            };
+            this.editOpen = true;
+        },
+
+        async submitEditBill() {
+            const b = this.detail?.bill;
+            if (!b) return;
+            this.savingEdit = true;
+            try {
+                const res = await fetch(`/api/orders/${b.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.editForm),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    alert(data.detail || 'Không thể cập nhật vận đơn.');
+                    return;
+                }
+                this.editOpen = false;
+                await Promise.all([
+                    this.openDetail(b.id, true),
+                    this.fetchOrders(true),
+                    this.fetchNotifications(),
+                ]);
+            } finally {
+                this.savingEdit = false;
+            }
+        },
+
         async init() {
-            await this.fetchOrders();
+            await Promise.all([
+                this.fetchOrders(),
+                this.fetchNotifications(),
+            ]);
+
+            setInterval(() => this.fetchNotifications(), 30000);
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    this.fetchNotifications();
+                    this.fetchOrders(true);
+                }
+            });
+        },
+
+        get isAllSelected() {
+            return this.orders.length > 0 && this.orders.every(o => this.selectedIds.includes(o.id));
+        },
+
+        get isIosSafariNotStandalone() {
+            const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            return isIos && !isStandalone;
+        },
+
+        get showPushBanner() {
+            if (this.pushBannerDismissed) return false;
+            if (this.isIosSafariNotStandalone) return true;
+            return ('Notification' in window) && this.pushPermission === 'default';
+        },
+
+        dismissPushBanner() {
+            this.pushBannerDismissed = true;
+            localStorage.setItem('nt_push_banner_dismissed', '1');
+        },
+
+        toggleSelectOne(id) {
+            if (this.selectedIds.includes(id)) {
+                this.selectedIds = this.selectedIds.filter(x => x !== id);
+            } else {
+                this.selectedIds.push(id);
+            }
+        },
+
+        toggleSelectAll(checked) {
+            if (checked) {
+                this.selectedIds = this.orders.map(o => o.id);
+            } else {
+                this.selectedIds = [];
+            }
+        },
+
+        async fetchNotifications() {
+            try {
+                const res = await fetch('/api/notifications');
+                if (!res.ok) return;
+                const data = await res.json();
+                const items = data.items || [];
+                this.notifications = items;
+                this.unreadCount = data.unread_count || 0;
+
+                if (items.length > 0) {
+                    const newest = items[0];
+                    if (this.lastNotifId && this.lastNotifId !== newest.id) {
+                        if (!newest.is_read) {
+                            this.liveAlert = { show: true, title: newest.title, body: newest.body };
+                            setTimeout(() => { this.liveAlert.show = false; }, 6000);
+                        }
+
+                        await this.fetchOrders(true);
+
+                        if (this.detailOpen && this.detail?.bill && String(this.detail.bill.id) === String(newest.bill_id)) {
+                            await this.openDetail(this.detail.bill.id, true);
+                        }
+                    }
+                    this.lastNotifId = newest.id;
+                }
+            } catch (e) {}
+        },
+
+        async openNotifications() {
+            this.notifOpen = true;
+            await this.fetchNotifications();
+            if (this.unreadCount > 0) {
+                await fetch('/api/notifications/read-all', { method: 'POST' });
+                this.unreadCount = 0;
+            }
+        },
+
+        handleNotifClick(n) {
+            this.notifOpen = false;
+            if (n.bill_id) {
+                this.openDetail(n.bill_id);
+            } else if (n.bill_code) {
+                this.searchQuery = n.bill_code;
+                this.fetchOrders();
+            }
+        },
+
+        urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - base64String.length % 4) % 4);
+            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const rawData = window.atob(base64);
+            const outputArray = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+            return outputArray;
+        },
+
+        async enablePushNotifications() {
+            if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+                alert('Trình duyệt hiện tại chưa hỗ trợ thông báo đẩy.');
+                return;
+            }
+            const permission = await Notification.requestPermission();
+            this.pushPermission = permission;
+            if (permission !== 'granted') {
+                alert('Bạn chưa cấp quyền thông báo. Vui lòng bật quyền Thông báo cho ứng dụng trong Cài đặt điện thoại.');
+                return;
+            }
+
+            try {
+                const keyRes = await fetch('/api/notifications/vapid-public-key');
+                const { public_key } = await keyRes.json();
+                if (!public_key) {
+                    alert('Server chưa cấu hình VAPID_PUBLIC_KEY.');
+                    return;
+                }
+                const reg = await navigator.serviceWorker.ready;
+                const sub = await reg.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: this.urlBase64ToUint8Array(public_key),
+                });
+                await fetch('/api/notifications/subscribe', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(sub.toJSON()),
+                });
+                this.dismissPushBanner();
+                alert('Đã bật nhận thông báo đẩy về điện thoại thành công!');
+            } catch (e) {
+                alert('Không thể đăng ký nhận thông báo: ' + e.message);
+            }
         },
 
         get detailGroupKey() {
@@ -330,7 +753,7 @@ function ordersApp() {
 
         serviceNameById(id) {
             const s = (this.meta.catalogs?.services || []).find(x => Number(x.service_id) === Number(id));
-            return s ? s.service_code : 'CPN';
+            return s ? s.service_code : 'TK';
         },
 
         paymentNameById(id) {
@@ -349,6 +772,7 @@ function ordersApp() {
 
         selectGroup(key) {
             this.activeGroup = key;
+            this.selectedIds = [];
             this.fetchOrders();
         },
 
@@ -357,8 +781,8 @@ function ordersApp() {
             this._searchTimer = setTimeout(() => this.fetchOrders(), 250);
         },
 
-        async fetchOrders() {
-            this.loading = true;
+        async fetchOrders(silent = false) {
+            if (!silent) this.loading = true;
             try {
                 const params = new URLSearchParams({
                     group: this.activeGroup,
@@ -371,7 +795,7 @@ function ordersApp() {
                     this.counts = data.counts || this.counts;
                 }
             } finally {
-                this.loading = false;
+                if (!silent) this.loading = false;
             }
         },
 
@@ -381,18 +805,20 @@ function ordersApp() {
             setTimeout(() => { this.copiedCode = ''; }, 2000);
         },
 
-        async openDetail(billId) {
+        async openDetail(billId, silent = false) {
             this.detailOpen = true;
-            this.detailLoading = true;
-            this.detailTab = 'timeline';
-            this.detail = null;
+            if (!silent) {
+                this.detailLoading = true;
+                this.detailTab = 'timeline';
+                this.detail = null;
+            }
             try {
                 const res = await fetch('/api/orders/' + billId);
                 if (res.ok) {
                     this.detail = await res.json();
                 }
             } finally {
-                this.detailLoading = false;
+                if (!silent) this.detailLoading = false;
             }
         },
 
@@ -409,8 +835,11 @@ function ordersApp() {
                     body: JSON.stringify({ reason }),
                 });
                 if (res.ok) {
-                    await this.openDetail(this.detail.bill.id);
-                    await this.fetchOrders();
+                    await Promise.all([
+                        this.openDetail(this.detail.bill.id, true),
+                        this.fetchOrders(true),
+                        this.fetchNotifications(),
+                    ]);
                 } else {
                     const err = await res.json();
                     alert(err.detail || 'Không thể hủy đơn.');

@@ -511,14 +511,14 @@
                 </div>
             </div>
 
-            <div class="pt-1 flex items-center gap-2.5">
-                <button type="button" @click="resetForNextOrder()"
-                        class="flex-1 h-11 rounded-xl border border-slate-300 text-xs font-bold text-slate-700">
-                    Tạo đơn khác
-                </button>
-                <a href="/"
-                   class="flex-1 h-11 rounded-xl bg-[#1A2536] text-white text-xs font-bold flex items-center justify-center">
-                    Về trang chủ
+            <div class="grid grid-cols-2 gap-2.5 mt-4">
+                <a :href="'/orders/print?ids=' + createdBill.id + '&size=a6'" target="_blank"
+                class="h-11 rounded-xl bg-[#FFD400] hover:bg-[#f2c900] text-[#1A2536] text-xs font-extrabold flex items-center justify-center">
+                    In tem vận đơn
+                </a>
+                <a href="/waybills"
+                class="h-11 rounded-xl bg-[#1A2536] hover:bg-[#24334a] text-white text-xs font-extrabold flex items-center justify-center">
+                    Quản lý vận đơn
                 </a>
             </div>
         </div>
