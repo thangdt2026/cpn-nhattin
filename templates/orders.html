@@ -1,0 +1,425 @@
+{% extends "base.html" %}
+{% block title %}Quản lý vận đơn - NT Logistics{% endblock %}
+
+{% block content %}
+<div x-data="ordersApp()" x-init="init()" class="pb-24">
+
+    <!-- Header cố định -->
+    <div class="sticky top-0 z-30 bg-[#FFD400] px-4 pt-4 pb-3 shadow-xs">
+        <div class="flex items-center justify-between gap-2">
+            <div>
+                <h1 class="text-base font-extrabold text-[#1A2536] leading-tight">Quản lý vận đơn</h1>
+                <p class="text-[11px] font-medium text-[#1A2536]/80">Tra cứu hành trình & đối soát cước phí</p>
+            </div>
+            <a href="/orders/create"
+               class="h-9 px-3.5 rounded-xl bg-[#1A2536] hover:bg-[#24334a] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition shrink-0">
+                <span>+ Tạo đơn</span>
+            </a>
+        </div>
+
+        <!-- Ô tìm kiếm nhanh -->
+        <div class="mt-2.5 flex items-center h-10 px-3 rounded-xl bg-white border border-slate-300 focus-within:border-[#1A2536]">
+            <svg class="w-4 h-4 text-slate-400 mr-2 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z"/>
+            </svg>
+            <input type="text" x-model="searchQuery" @input="onSearchInput()"
+                   placeholder="Tìm mã vận đơn, mã Shop, tên hoặc SĐT nhận..."
+                   class="w-full text-xs font-medium text-slate-900 placeholder-slate-400 focus:outline-none">
+            <button type="button" x-show="searchQuery" x-cloak @click="searchQuery = ''; fetchOrders()"
+                    class="text-xs font-bold text-slate-400 hover:text-slate-700 pl-2">✕</button>
+        </div>
+
+        <!-- Thanh Tab lọc theo group_key của master_bill_statuses -->
+        <div class="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <template x-for="tab in statusTabs" :key="tab.key">
+                <button type="button" @click="selectGroup(tab.key)"
+                        :class="activeGroup === tab.key ? 'bg-[#1A2536] text-white font-extrabold' : 'bg-white/85 text-[#1A2536] font-semibold hover:bg-white'"
+                        class="px-3 py-1.5 rounded-xl text-xs whitespace-nowrap transition flex items-center gap-1.5 shrink-0">
+                    <span x-text="tab.label"></span>
+                    <span class="px-1.5 py-0.2 rounded-md text-[10px]"
+                          :class="activeGroup === tab.key ? 'bg-[#FFD400] text-[#1A2536]' : 'bg-slate-200/80 text-slate-700'"
+                          x-text="counts[tab.key] || 0"></span>
+                </button>
+            </template>
+        </div>
+    </div>
+
+    <!-- Danh sách vận đơn -->
+    <div class="px-4 mt-3 space-y-3">
+        <template x-if="loading">
+            <div class="py-12 text-center text-xs font-semibold text-slate-500">
+                Đang tải danh sách vận đơn...
+            </div>
+        </template>
+
+        <template x-if="!loading && orders.length === 0">
+            <div class="bg-white rounded-2xl p-8 border border-slate-200 text-center space-y-2.5">
+                <p class="text-sm font-extrabold text-[#1A2536]">Chưa có vận đơn nào ở mục này</p>
+                <p class="text-xs text-slate-500">Tạo vận đơn mới hoặc đổi bộ lọc trạng thái để xem các đơn khác.</p>
+                <a href="/orders/create"
+                   class="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-[#1A2536] text-white text-xs font-bold mt-1">
+                    + Tạo vận đơn đầu tiên
+                </a>
+            </div>
+        </template>
+
+        <template x-for="bill in orders" :key="bill.id">
+            <div @click="openDetail(bill.id)"
+                 class="bg-white rounded-2xl p-3.5 border border-slate-200 hover:border-[#1A2536] shadow-2xs transition cursor-pointer space-y-2.5">
+
+                <!-- Dòng 1: Mã vận đơn + Badge trạng thái -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="text-xs font-mono font-black text-[#1A2536] tracking-wide truncate" x-text="bill.bill_code"></span>
+                        <button type="button" @click.stop="copyCode(bill.bill_code)"
+                                class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-600 shrink-0"
+                                x-text="copiedCode === bill.bill_code ? 'Đã chép' : 'Copy'"></button>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold shrink-0"
+                          :class="badgeClass(bill.group_key, bill.status_id)"
+                          x-text="bill.status_desc"></span>
+                </div>
+
+                <!-- Dòng 2: Người nhận & Địa chỉ -->
+                <div class="text-xs">
+                    <p class="font-bold text-slate-800">
+                        <span x-text="bill.r_name"></span> • <span class="text-slate-600" x-text="bill.r_phone"></span>
+                    </p>
+                    <p class="text-slate-500 mt-0.5 line-clamp-1"
+                       x-text="bill.r_address + ', ' + bill.r_ward_name + ', ' + bill.r_province_name"></p>
+                </div>
+
+                <!-- Dòng 3: Hàng hóa + Dịch vụ -->
+                <div class="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+                    <span class="truncate pr-2">
+                        <strong class="text-slate-700" x-text="bill.cargo_content"></strong>
+                        (<span x-text="bill.weight + ' kg'"></span>)
+                    </span>
+                    <span class="font-bold text-[#1A2536] shrink-0" x-text="serviceNameById(bill.service_id)"></span>
+                </div>
+
+                <!-- Dòng 4: COD & Tổng cước -->
+                <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl text-xs">
+                    <div>
+                        <span class="text-slate-500">Thu hộ COD:</span>
+                        <strong class="text-emerald-700 ml-1" x-text="formatMoney(bill.cod_amount)"></strong>
+                    </div>
+                    <div>
+                        <span class="text-slate-500">Tổng cước:</span>
+                        <strong class="text-[#1A2536] ml-1" x-text="formatMoney(bill.fees?.total_fee || 0)"></strong>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- MODAL / DRAWER CHI TIẾT VẬN ĐƠN (bill_fees + bill_histories) -->
+    <div x-show="detailOpen" x-cloak class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/60">
+        <div @click.away="detailOpen = false"
+             class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
+
+            <!-- Header Modal -->
+            <div class="shrink-0 px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] font-semibold text-slate-400">Chi tiết vận đơn</p>
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-sm font-mono font-black text-[#1A2536]" x-text="detail?.bill?.bill_code"></h3>
+                        <span x-show="detail?.bill"
+                              class="px-2 py-0.5 rounded-md text-[10px] font-extrabold"
+                              :class="badgeClass(detailGroupKey, detail?.bill?.status_id)"
+                              x-text="detail?.bill?.status_desc"></span>
+                    </div>
+                </div>
+                <button type="button" @click="detailOpen = false"
+                        class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+            </div>
+
+            <!-- Tabs bên trong Modal Chi tiết -->
+            <div class="shrink-0 px-5 pt-2.5 grid grid-cols-3 gap-1.5 bg-slate-50 border-b border-slate-200 pb-2.5">
+                <button type="button" @click="detailTab = 'timeline'"
+                        :class="detailTab === 'timeline' ? 'bg-[#1A2536] text-white font-bold' : 'bg-white text-slate-600 font-semibold border border-slate-200'"
+                        class="py-2 rounded-xl text-xs transition">
+                    Hành trình (<span x-text="detail?.histories?.length || 0"></span>)
+                </button>
+                <button type="button" @click="detailTab = 'fees'"
+                        :class="detailTab === 'fees' ? 'bg-[#1A2536] text-white font-bold' : 'bg-white text-slate-600 font-semibold border border-slate-200'"
+                        class="py-2 rounded-xl text-xs transition">
+                    Chi tiết phí
+                </button>
+                <button type="button" @click="detailTab = 'info'"
+                        :class="detailTab === 'info' ? 'bg-[#1A2536] text-white font-bold' : 'bg-white text-slate-600 font-semibold border border-slate-200'"
+                        class="py-2 rounded-xl text-xs transition">
+                    Thông tin đơn
+                </button>
+            </div>
+
+            <!-- Nội dung cuộn -->
+            <div class="flex-1 overflow-y-auto p-5 space-y-4">
+                <template x-if="detailLoading">
+                    <p class="py-10 text-center text-xs text-slate-500">Đang tải chi tiết vận đơn...</p>
+                </template>
+
+                <!-- TAB 1: DÒNG THỜI GIAN HÀNH TRÌNH (bill_histories) -->
+                <div x-show="!detailLoading && detailTab === 'timeline'" class="space-y-0">
+                    <template x-if="!detail?.histories || detail.histories.length === 0">
+                        <p class="text-xs text-slate-500 text-center py-6">Chưa có dữ liệu hành trình.</p>
+                    </template>
+
+                    <div class="relative pl-5 border-l-2 border-slate-200 space-y-4 ml-1.5">
+                        <template x-for="(h, idx) in (detail?.histories || [])" :key="h.id">
+                            <div class="relative">
+                                <span class="w-3 h-3 rounded-full absolute -left-[27px] top-1 ring-4 ring-white"
+                                      :class="idx === 0 ? 'bg-emerald-500' : 'bg-slate-300'"></span>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs font-extrabold text-[#1A2536]" x-text="h.status_name || h.log_status"></span>
+                                    <span class="text-[11px] font-mono text-slate-400" x-text="h.loc_time || formatDateTime(h.created_at)"></span>
+                                </div>
+                                <p class="text-xs text-slate-700 mt-0.5" x-text="h.operation"></p>
+                                <p x-show="h.city || h.ward" class="text-[11px] text-slate-400 mt-0.5"
+                                   x-text="[h.ward, h.district, h.city].filter(Boolean).join(', ')"></p>
+                                <p x-show="h.reason || h.delay_reason" class="text-[11px] text-red-600 font-medium mt-0.5"
+                                   x-text="'Lý do: ' + (h.reason || h.delay_reason)"></p>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- TAB 2: CẤU PHẦN PHÍ (bill_fees) -->
+                <div x-show="!detailLoading && detailTab === 'fees'" class="space-y-2.5">
+                    <div class="rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs overflow-hidden">
+                        <div class="px-4 py-3 flex justify-between bg-white">
+                            <span class="text-slate-600">Cước vận chuyển chính</span>
+                            <strong class="text-slate-900" x-text="formatMoney(detail?.fees?.main_fee)"></strong>
+                        </div>
+                        <div class="px-4 py-3 flex justify-between bg-white">
+                            <span class="text-slate-600">Phí thu hộ (COD)</span>
+                            <strong class="text-slate-900" x-text="formatMoney(detail?.fees?.cod_fee)"></strong>
+                        </div>
+                        <div class="px-4 py-3 flex justify-between bg-white">
+                            <span class="text-slate-600">Phí bảo hiểm / khai giá</span>
+                            <strong class="text-slate-900" x-text="formatMoney(detail?.fees?.insurr_fee)"></strong>
+                        </div>
+                        <div x-show="Number(detail?.fees?.lifting_fee) > 0" class="px-4 py-3 flex justify-between bg-white">
+                            <span class="text-slate-600">Phí nâng hạ</span>
+                            <strong class="text-slate-900" x-text="formatMoney(detail?.fees?.lifting_fee)"></strong>
+                        </div>
+                        <div x-show="Number(detail?.fees?.remote_fee) > 0" class="px-4 py-3 flex justify-between bg-white">
+                            <span class="text-slate-600">Phụ phí vùng sâu vùng xa</span>
+                            <strong class="text-slate-900" x-text="formatMoney(detail?.fees?.remote_fee)"></strong>
+                        </div>
+                        <div x-show="Number(detail?.fees?.packing_fee) > 0" class="px-4 py-3 flex justify-between bg-white">
+                            <span class="text-slate-600">Phí đóng gói</span>
+                            <strong class="text-slate-900" x-text="formatMoney(detail?.fees?.packing_fee)"></strong>
+                        </div>
+                        <div x-show="Number(detail?.fees?.other_fee) > 0" class="px-4 py-3 flex justify-between bg-white">
+                            <span class="text-slate-600">Phụ phí dịch vụ cộng thêm</span>
+                            <strong class="text-slate-900" x-text="formatMoney(detail?.fees?.other_fee)"></strong>
+                        </div>
+                        <div class="px-4 py-3.5 flex justify-between bg-amber-50/80">
+                            <span class="font-extrabold text-[#1A2536]">TỔNG CƯỚC PHÍ</span>
+                            <strong class="text-sm font-black text-[#1A2536]" x-text="formatMoney(detail?.fees?.total_fee)"></strong>
+                        </div>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs">
+                        <span class="font-bold text-emerald-900">Tiền thu hộ COD cần thu khách:</span>
+                        <strong class="text-sm font-black text-emerald-700" x-text="formatMoney(detail?.bill?.cod_amount)"></strong>
+                    </div>
+                </div>
+
+                <!-- TAB 3: THÔNG TIN NGƯỜI GỬI / NHẬN & HÀNG HÓA -->
+                <div x-show="!detailLoading && detailTab === 'info'" class="space-y-3 text-xs">
+                    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                        <p class="text-[11px] font-extrabold uppercase text-emerald-700">Người gửi</p>
+                        <p class="font-bold text-[#1A2536]" x-text="detail?.bill?.s_name + ' • ' + detail?.bill?.s_phone"></p>
+                        <p class="text-slate-600" x-text="detail?.bill?.s_address + ', ' + detail?.bill?.s_ward_name + ', ' + detail?.bill?.s_province_name"></p>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                        <p class="text-[11px] font-extrabold uppercase text-rose-600">Người nhận</p>
+                        <p class="font-bold text-[#1A2536]" x-text="detail?.bill?.r_name + ' • ' + detail?.bill?.r_phone"></p>
+                        <p class="text-slate-600" x-text="detail?.bill?.r_address + ', ' + detail?.bill?.r_ward_name + ', ' + detail?.bill?.r_province_name"></p>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl border border-slate-200 space-y-1.5">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Hàng hóa:</span>
+                            <strong class="text-slate-800" x-text="detail?.bill?.cargo_content"></strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Trọng lượng / Kích thước:</span>
+                            <strong class="text-slate-800" x-text="(detail?.bill?.weight || 0) + ' kg (' + (detail?.bill?.length || 0) + '×' + (detail?.bill?.width || 0) + '×' + (detail?.bill?.height || 0) + ' cm)'"></strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Thanh toán cước:</span>
+                            <strong class="text-slate-800" x-text="paymentNameById(detail?.bill?.payment_method_id)"></strong>
+                        </div>
+                        <div x-show="detail?.bill?.note" class="flex justify-between gap-4">
+                            <span class="text-slate-500 shrink-0">Ghi chú:</span>
+                            <span class="text-slate-800 text-right" x-text="detail?.bill?.note"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer Modal: Nút Hủy đơn nếu còn ở nhóm pending -->
+            <div x-show="detail?.bill && [1, 2, 12, 17].includes(Number(detail.bill.status_id))"
+                 class="shrink-0 px-5 py-3.5 border-t border-slate-100 bg-white flex items-center gap-2.5">
+                <button type="button" @click="cancelCurrentBill()" :disabled="cancelling"
+                        class="w-full h-11 rounded-xl border border-red-300 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold disabled:opacity-60 transition">
+                    <span x-text="cancelling ? 'Đang hủy đơn...' : 'Hủy vận đơn này'"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script id="orders-meta-json" type="application/json">{{ {"catalogs": catalogs, "statuses": statuses} | tojson }}</script>
+
+<script>
+function ordersApp() {
+    let meta = { catalogs: { services: [], payment_methods: [] }, statuses: [] };
+    try {
+        meta = JSON.parse(document.getElementById('orders-meta-json').textContent || '{}');
+    } catch (e) {}
+
+    return {
+        meta,
+        activeGroup: 'all',
+        searchQuery: '',
+        loading: false,
+        orders: [],
+        counts: { all: 0, pending: 0, processing: 0, delivered: 0, returned: 0, cancelled: 0 },
+        copiedCode: '',
+        _searchTimer: null,
+
+        detailOpen: false,
+        detailLoading: false,
+        detailTab: 'timeline',
+        detail: null,
+        cancelling: false,
+
+        statusTabs: [
+            { key: 'all', label: 'Tất cả' },
+            { key: 'pending', label: 'Chờ lấy' },
+            { key: 'processing', label: 'Đang giao' },
+            { key: 'delivered', label: 'Đã giao' },
+            { key: 'returned', label: 'Chuyển hoàn' },
+            { key: 'cancelled', label: 'Đã hủy' },
+        ],
+
+        async init() {
+            await this.fetchOrders();
+        },
+
+        get detailGroupKey() {
+            if (!this.detail?.bill) return 'pending';
+            const st = (this.meta.statuses || []).find(s => Number(s.status_id) === Number(this.detail.bill.status_id));
+            return st ? st.group_key : 'pending';
+        },
+
+        formatMoney(val) {
+            return Number(val || 0).toLocaleString('vi-VN') + ' đ';
+        },
+
+        formatDateTime(isoStr) {
+            if (!isoStr) return '';
+            const d = new Date(isoStr);
+            return d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+        },
+
+        serviceNameById(id) {
+            const s = (this.meta.catalogs?.services || []).find(x => Number(x.service_id) === Number(id));
+            return s ? s.service_code : 'CPN';
+        },
+
+        paymentNameById(id) {
+            const p = (this.meta.catalogs?.payment_methods || []).find(x => Number(x.payment_method_id) === Number(id));
+            return p ? p.name : 'Người gửi thanh toán';
+        },
+
+        badgeClass(groupKey, statusId) {
+            if (Number(statusId) === 12) return 'bg-slate-100 text-slate-700';
+            if (groupKey === 'pending') return 'bg-amber-100 text-amber-800';
+            if (groupKey === 'processing') return 'bg-sky-100 text-sky-800';
+            if (groupKey === 'delivered') return 'bg-emerald-100 text-emerald-800';
+            if (groupKey === 'returned') return 'bg-orange-100 text-orange-800';
+            return 'bg-red-100 text-red-700';
+        },
+
+        selectGroup(key) {
+            this.activeGroup = key;
+            this.fetchOrders();
+        },
+
+        onSearchInput() {
+            clearTimeout(this._searchTimer);
+            this._searchTimer = setTimeout(() => this.fetchOrders(), 250);
+        },
+
+        async fetchOrders() {
+            this.loading = true;
+            try {
+                const params = new URLSearchParams({
+                    group: this.activeGroup,
+                    q: this.searchQuery.trim(),
+                });
+                const res = await fetch('/api/orders?' + params.toString());
+                if (res.ok) {
+                    const data = await res.json();
+                    this.orders = data.items || [];
+                    this.counts = data.counts || this.counts;
+                }
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async copyCode(code) {
+            await navigator.clipboard.writeText(code);
+            this.copiedCode = code;
+            setTimeout(() => { this.copiedCode = ''; }, 2000);
+        },
+
+        async openDetail(billId) {
+            this.detailOpen = true;
+            this.detailLoading = true;
+            this.detailTab = 'timeline';
+            this.detail = null;
+            try {
+                const res = await fetch('/api/orders/' + billId);
+                if (res.ok) {
+                    this.detail = await res.json();
+                }
+            } finally {
+                this.detailLoading = false;
+            }
+        },
+
+        async cancelCurrentBill() {
+            if (!this.detail?.bill) return;
+            const reason = window.prompt('Nhập lý do hủy vận đơn:', 'Shop yêu cầu hủy đơn');
+            if (reason === null) return;
+
+            this.cancelling = true;
+            try {
+                const res = await fetch(`/api/orders/${this.detail.bill.id}/cancel`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reason }),
+                });
+                if (res.ok) {
+                    await this.openDetail(this.detail.bill.id);
+                    await this.fetchOrders();
+                } else {
+                    const err = await res.json();
+                    alert(err.detail || 'Không thể hủy đơn.');
+                }
+            } finally {
+                this.cancelling = false;
+            }
+        }
+    };
+}
+</script>
+{% endblock %}

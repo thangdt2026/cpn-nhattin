@@ -1,0 +1,18 @@
+cat << 'EOF' > .gitignore
+# Môi trường ảo Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Biến môi trường & Khóa bảo mật (TUYỆT ĐỐI KHÔNG PUSH)
+.env
+.env.*
+*.pem
+*.key
+
+# File hệ thống macOS & IDE
+.DS_Store
+.vscode/
+.idea/
+EOF

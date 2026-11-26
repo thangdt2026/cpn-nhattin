@@ -1,0 +1,1005 @@
+{% extends "base.html" %}
+{% block title %}Tạo vận đơn - NT Logistics{% endblock %}
+
+{% block content %}
+<div x-data="createOrderApp()" x-init="init()" class="pb-48">
+
+    <!-- Header cố định -->
+    <div class="sticky top-0 z-30 bg-[#FFD400] px-4 pt-4 pb-3 shadow-xs">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <a href="/" class="w-9 h-9 rounded-xl bg-white/85 hover:bg-white flex items-center justify-center text-[#1A2536] transition shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </a>
+                <div>
+                    <h1 class="text-base font-extrabold text-[#1A2536] leading-tight">Tạo vận đơn mới</h1>
+                    <p class="text-[11px] font-medium text-[#1A2536]/80">Chuẩn danh mục Nhất Tín • 2 cấp hành chính</p>
+                </div>
+            </div>
+
+            <span x-show="isMockMode" x-cloak
+                  class="text-[10px] font-extrabold px-2.5 py-1 rounded-lg bg-[#1A2536] text-[#FFD400]">
+                THỬ NGHIỆM
+            </span>
+        </div>
+    </div>
+
+    <!-- Thông báo lỗi chung -->
+    <div x-show="globalError" x-cloak
+         class="mx-4 mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-600 flex items-start justify-between gap-2">
+        <span x-text="globalError"></span>
+        <button type="button" @click="globalError = ''" class="font-bold">✕</button>
+    </div>
+
+    <div class="px-4 mt-3 space-y-3.5">
+
+        <!-- KHỐI 1: KHO LẤY HÀNG & ĐỊA CHỈ HOÀN -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-2.5">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                    <h2 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">1. Kho lấy hàng (Người gửi)</h2>
+                </div>
+                <button type="button" @click="openAddressPicker('pickup')"
+                        class="text-xs font-bold text-sky-600 hover:underline">
+                    Đổi kho lấy
+                </button>
+            </div>
+
+            <template x-if="form.s_province_code && form.s_ward_code">
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <p class="text-xs font-extrabold text-[#1A2536]">
+                        <span x-text="form.s_name"></span> • <span x-text="form.s_phone"></span>
+                    </p>
+                    <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                        <span x-text="form.s_address"></span>,
+                        <span class="font-semibold" x-text="form.s_ward_name"></span>,
+                        <span class="font-semibold" x-text="form.s_province_name"></span>
+                    </p>
+                </div>
+            </template>
+
+            <template x-if="!form.s_province_code || !form.s_ward_code">
+                <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-center">
+                    <p class="text-xs font-semibold text-amber-900">Chưa chọn kho lấy hàng</p>
+                    <div class="mt-2 flex items-center justify-center gap-2">
+                        <button type="button" @click="openAddressPicker('pickup')"
+                                class="px-3 py-1.5 rounded-lg bg-[#1A2536] text-white text-xs font-bold">
+                            Chọn từ Sổ địa chỉ
+                        </button>
+                        <a href="/address-book" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700">
+                            + Thêm kho mới
+                        </a>
+                    </div>
+                </div>
+            </template>
+            <p x-show="errors.sender" x-text="errors.sender" class="text-[11px] font-medium text-red-500"></p>
+
+            <!-- Tùy chọn địa chỉ hoàn hàng -->
+            <div class="pt-1 border-t border-slate-100 flex items-center justify-between">
+                <label class="flex items-center gap-2 cursor-pointer select-none">
+                    <input type="checkbox" :checked="form.is_return_org === 1"
+                           @change="toggleReturnOrg($event.target.checked)"
+                           class="w-4 h-4 rounded border-slate-300 text-[#1A2536] focus:ring-0">
+                    <span class="text-xs font-semibold text-slate-600">Hoàn hàng về địa chỉ lấy hàng</span>
+                </label>
+                <button x-show="form.is_return_org === 0" x-cloak type="button" @click="openAddressPicker('return')"
+                        class="text-xs font-bold text-sky-600 hover:underline">
+                    Chọn kho hoàn
+                </button>
+            </div>
+
+            <div x-show="form.is_return_org === 0" x-cloak class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                <template x-if="form.return_address">
+                    <div>
+                        <p class="font-bold text-[#1A2536]" x-text="form.return_name + ' • ' + form.return_phone"></p>
+                        <p class="text-slate-600 mt-0.5" x-text="form.return_address + ', ' + form.return_ward_name + ', ' + form.return_province_name"></p>
+                    </div>
+                </template>
+                <template x-if="!form.return_address">
+                    <p class="text-amber-700 font-medium">Bấm "Chọn kho hoàn" để chọn địa chỉ nhận hàng hoàn riêng.</p>
+                </template>
+            </div>
+        </div>
+
+        <!-- KHỐI 2: THÔNG TIN NGƯỜI NHẬN -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                    <h2 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">2. Người nhận hàng</h2>
+                </div>
+                <button type="button" @click="openAddressPicker('delivery')"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#1A2536] transition">
+                    <span>Chọn từ sổ</span>
+                    <span class="px-1.5 rounded bg-white text-[10px]" x-text="deliveryContacts.length"></span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                        Số điện thoại <span class="text-red-500">*</span>
+                    </label>
+                    <input type="tel" x-ref="rPhoneInput" x-model="form.r_phone"
+                           @blur="onReceiverPhoneBlur()" @input="if(errors.r_phone) validateField('r_phone')"
+                           placeholder="0901234567"
+                           :class="errors.r_phone ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536]'"
+                           class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none">
+                    <p x-show="errors.r_phone" x-text="errors.r_phone" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                        Họ tên người nhận <span class="text-red-500">*</span>
+                    </label>
+                    <input type="text" x-ref="rNameInput" x-model="form.r_name"
+                           @blur="validateField('r_name')" @input="if(errors.r_name) validateField('r_name')"
+                           placeholder="Tên khách hàng / Công ty"
+                           :class="errors.r_name ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536]'"
+                           class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none">
+                    <p x-show="errors.r_name" x-text="errors.r_name" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                </div>
+            </div>
+
+            <!-- Live Search Tỉnh / Thành phố -->
+            <div class="relative" @click.away="closeProvinceDropdown()">
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                    Tỉnh / Thành phố <span class="text-red-500">*</span>
+                </label>
+                <div class="flex items-center h-11 px-3.5 rounded-xl border bg-white transition"
+                     :class="errors.r_province ? 'border-red-400 ring-2 ring-red-100' : (provinceDropdownOpen ? 'border-[#1A2536]' : 'border-slate-300')">
+                    <input type="text" x-ref="provinceInput" x-model="provinceQuery"
+                           @focus="provinceDropdownOpen = true"
+                           @input="onProvinceSearchInput()"
+                           placeholder="Gõ tìm Tỉnh / Thành phố..."
+                           autocomplete="off"
+                           class="w-full text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none">
+                    <button type="button" x-show="provinceQuery" x-cloak @click="clearProvince()"
+                            class="w-6 h-6 rounded-full bg-slate-100 text-[11px] font-bold text-slate-500 flex items-center justify-center shrink-0">✕</button>
+                </div>
+                <p x-show="errors.r_province" x-text="errors.r_province" class="text-[11px] font-medium text-red-500 mt-1"></p>
+
+                <div x-show="provinceDropdownOpen" x-cloak
+                     class="mt-1 w-full max-h-48 overflow-y-auto rounded-xl bg-white border border-slate-300 shadow-lg divide-y divide-slate-100">
+                    <template x-for="p in filteredProvinces" :key="p.code">
+                        <button type="button" @click="selectProvince(p)"
+                                class="w-full px-3.5 py-2.5 text-left text-xs hover:bg-slate-50 flex items-center justify-between">
+                            <span class="font-medium text-slate-800" x-text="p.name"></span>
+                            <span class="text-[10px] font-mono text-slate-400" x-text="p.code"></span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Live Search Phường / Xã -->
+            <div class="relative" @click.away="closeWardDropdown()">
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                    Phường / Xã (mới) <span class="text-red-500">*</span>
+                    <span class="font-normal text-slate-400">— gõ tên mới hoặc quận/phường cũ</span>
+                </label>
+                <div class="flex items-center h-11 px-3.5 rounded-xl border transition"
+                     :class="!form.r_province_code ? 'bg-slate-100 border-slate-200 opacity-70' : (errors.r_ward ? 'bg-white border-red-400 ring-2 ring-red-100' : 'bg-white border-slate-300 focus-within:border-[#1A2536]')">
+                    <input type="text" x-ref="wardInput" x-model="wardQuery"
+                           :disabled="!form.r_province_code"
+                           @focus="if(form.r_province_code) wardDropdownOpen = true"
+                           @input="onWardSearchInput()"
+                           :placeholder="form.r_province_code ? 'Gõ tên phường/xã mới hoặc tên cũ...' : 'Chọn Tỉnh/Thành phố trước'"
+                           autocomplete="off"
+                           class="w-full text-sm font-medium text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none">
+                    <button type="button" x-show="wardQuery && form.r_province_code" x-cloak @click="clearWard()"
+                            class="w-6 h-6 rounded-full bg-slate-100 text-[11px] font-bold text-slate-500 flex items-center justify-center shrink-0">✕</button>
+                </div>
+                <p x-show="errors.r_ward" x-text="errors.r_ward" class="text-[11px] font-medium text-red-500 mt-1"></p>
+
+                <div x-show="wardDropdownOpen && form.r_province_code" x-cloak
+                     class="mt-1 w-full max-h-52 overflow-y-auto rounded-xl bg-white border border-slate-300 shadow-lg divide-y divide-slate-100">
+                    <template x-for="w in filteredWards.slice(0, 60)" :key="w.code">
+                        <button type="button" @click="selectWard(w)"
+                                class="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 block">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-[#1A2536]" x-text="w.name"></span>
+                                <span class="text-[10px] font-mono text-slate-400" x-text="w.code"></span>
+                            </div>
+                            <p x-show="w.note || w.old_keywords"
+                               class="text-[11px] text-slate-500 mt-0.5 line-clamp-1"
+                               x-text="w.note ? w.note : ('Khu vực cũ: ' + w.old_keywords)"></p>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                    Số nhà, tên đường <span class="text-red-500">*</span>
+                </label>
+                <input type="text" x-ref="rAddressInput" x-model="form.r_address"
+                       @blur="validateField('r_address')" @input="if(errors.r_address) validateField('r_address')"
+                       placeholder="VD: 123 Nguyễn Văn Trỗi, Tòa nhà..."
+                       :class="errors.r_address ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536]'"
+                       class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none">
+                <p x-show="errors.r_address" x-text="errors.r_address" class="text-[11px] font-medium text-red-500 mt-1"></p>
+            </div>
+
+            <label class="flex items-center gap-2 pt-0.5 cursor-pointer select-none">
+                <input type="checkbox" x-model="form.save_receiver_to_book"
+                       class="w-4 h-4 rounded border-slate-300 text-[#1A2536] focus:ring-0">
+                <span class="text-xs font-semibold text-slate-600">Lưu người nhận này vào Sổ địa chỉ</span>
+            </label>
+        </div>
+
+        <!-- KHỐI 3: HÀNG HÓA, TRỌNG LƯỢNG & NGHIỆP VỤ -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-3">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#FFD400]"></span>
+                <h2 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">3. Hàng hóa & Thu hộ (COD)</h2>
+            </div>
+
+            <!-- Loại hàng (master_cargo_types) -->
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Loại hàng hóa</label>
+                <div class="flex flex-wrap gap-1.5">
+                    <template x-for="ct in catalogs.cargo_types" :key="ct.cargo_type_id">
+                        <button type="button" @click="form.cargo_type_id = ct.cargo_type_id"
+                                :class="form.cargo_type_id === ct.cargo_type_id ? 'border-[#1A2536] bg-[#1A2536] text-white' : 'border-slate-300 bg-white text-slate-700'"
+                                class="px-3 py-1.5 rounded-xl border text-xs font-bold transition"
+                                x-text="ct.name"></button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Nội dung hàng & Mã đơn Shop -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                        Tên hàng hóa <span class="text-red-500">*</span>
+                    </label>
+                    <input type="text" x-ref="cargoContentInput" x-model="form.cargo_content"
+                           @blur="validateField('cargo_content')" @input="if(errors.cargo_content) validateField('cargo_content')"
+                           placeholder="VD: Máy in Canon, Mực in, Linh kiện..."
+                           :class="errors.cargo_content ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536]'"
+                           class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none">
+                    <p x-show="errors.cargo_content" x-text="errors.cargo_content" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Mã đơn nội bộ</label>
+                    <input type="text" x-model="form.ref_code" placeholder="VD: DH-1024"
+                           class="w-full h-11 px-3 rounded-xl border border-slate-300 focus:border-[#1A2536] bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none">
+                </div>
+            </div>
+
+            <!-- Trọng lượng (gram -> lưu kg) & Số kiện -->
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="text-xs font-bold text-slate-700">Trọng lượng (gram) *</label>
+                        <span class="text-[11px] font-bold text-sky-700" x-text="(form.weight_gram / 1000).toFixed(2) + ' kg'"></span>
+                    </div>
+                    <input type="number" x-model.number="form.weight_gram" min="50" step="50"
+                           @change="scheduleQuote()"
+                           class="w-full h-11 px-3.5 rounded-xl border border-solid border-slate-300 focus:border-[#1A2536] bg-white text-sm font-bold text-slate-900 focus:outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Số kiện</label>
+                    <input type="number" x-model.number="form.package_no" min="1" max="500"
+                           class="w-full h-11 px-3.5 rounded-xl border border-solid border-slate-300 focus:border-[#1A2536] bg-white text-sm font-bold text-slate-900 focus:outline-none">
+                </div>
+            </div>
+
+            <!-- Kích thước D x R x C (cm) -->
+            <div>
+                <div class="flex items-center justify-between mb-1">
+                    <label class="text-xs font-bold text-slate-700">Kích thước D × R × C (cm)</label>
+                    <span class="text-[11px] font-semibold text-slate-500">
+                        Quy đổi: <strong class="text-[#1A2536]" x-text="dimensionKg.toFixed(2) + ' kg'"></strong>
+                    </span>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <input type="number" x-model.number="form.length_cm" min="0" @change="scheduleQuote()" placeholder="Dài"
+                           class="w-full h-10 px-3 rounded-xl border border-solid border-slate-300 focus:border-[#1A2536] text-sm font-semibold text-center text-slate-900 focus:outline-none">
+                    <input type="number" x-model.number="form.width_cm" min="0" @change="scheduleQuote()" placeholder="Rộng"
+                           class="w-full h-10 px-3 rounded-xl border border-solid border-slate-300 focus:border-[#1A2536] text-sm font-semibold text-center text-slate-900 focus:outline-none">
+                    <input type="number" x-model.number="form.height_cm" min="0" @change="scheduleQuote()" placeholder="Cao"
+                           class="w-full h-10 px-3 rounded-xl border border-solid border-slate-300 focus:border-[#1A2536] text-sm font-semibold text-center text-slate-900 focus:outline-none">
+                </div>
+            </div>
+
+            <!-- Tiền thu hộ COD & Khai giá -->
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Tiền thu hộ COD (đ)</label>
+                    <input type="number" x-model.number="form.cod_amount" min="0" step="1000"
+                           @change="scheduleQuote()"
+                           class="w-full h-11 px-3.5 rounded-xl border border-solid border-slate-300 focus:border-[#1A2536] bg-white text-sm font-extrabold text-emerald-700 focus:outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Giá trị khai giá (đ)</label>
+                    <input type="number" x-model.number="form.cargo_value" min="0" step="100000"
+                           @change="scheduleQuote()"
+                           class="w-full h-11 px-3.5 rounded-xl border border-solid border-slate-300 focus:border-[#1A2536] bg-white text-sm font-bold text-slate-900 focus:outline-none">
+                </div>
+            </div>
+
+            <!-- Hình thức thanh toán (master_payment_methods: 10, 11, 20) -->
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Hình thức thanh toán cước</label>
+                <div class="grid grid-cols-1 gap-1.5">
+                    <template x-for="pm in catalogs.payment_methods" :key="pm.payment_method_id">
+                        <button type="button" @click="form.payment_method_id = pm.payment_method_id"
+                                :class="form.payment_method_id === pm.payment_method_id ? 'border-[#1A2536] bg-amber-50/70 font-bold text-[#1A2536]' : 'border-slate-200 bg-white text-slate-700'"
+                                class="px-3.5 py-2.5 rounded-xl border text-left text-xs flex items-center justify-between transition">
+                            <span x-text="pm.name"></span>
+                            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600" x-text="pm.code"></span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Dịch vụ cộng thêm (is_installation, is_return_doc, is_partial) -->
+            <div class="pt-1 border-t border-slate-100 space-y-2">
+                <p class="text-xs font-bold text-slate-700">Yêu cầu đặc biệt</p>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button type="button" @click="toggleFlag('is_installation')"
+                            :class="form.is_installation === 1 ? 'border-[#1A2536] bg-[#1A2536] text-white' : 'border-slate-300 bg-white text-slate-700'"
+                            class="py-2 px-2 rounded-xl border text-[11px] font-bold transition">
+                        Lắp đặt
+                    </button>
+                    <button type="button" @click="toggleFlag('is_return_doc')"
+                            :class="form.is_return_doc === 1 ? 'border-[#1A2536] bg-[#1A2536] text-white' : 'border-slate-300 bg-white text-slate-700'"
+                            class="py-2 px-2 rounded-xl border text-[11px] font-bold transition">
+                        Hoàn chứng từ
+                    </button>
+                    <button type="button" @click="toggleFlag('is_partial')"
+                            :class="form.is_partial === 1 ? 'border-[#1A2536] bg-[#1A2536] text-white' : 'border-slate-300 bg-white text-slate-700'"
+                            class="py-2 px-2 rounded-xl border text-[11px] font-bold transition">
+                        Giao 1 phần
+                    </button>
+                </div>
+            </div>
+
+            <!-- Ghi chú bưu tá -->
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Ghi chú cho bưu tá</label>
+                <div class="flex flex-wrap gap-1.5 mb-2">
+                    <template x-for="preset in ['Cho xem hàng, không cho thử', 'Cho thử hàng', 'Không cho xem hàng', 'Hàng dễ vỡ xin nhẹ tay']" :key="preset">
+                        <button type="button" @click="form.note = preset"
+                                :class="form.note === preset ? 'bg-amber-100 border-amber-400 text-[#1A2536]' : 'bg-slate-50 border-slate-200 text-slate-600'"
+                                class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition"
+                                x-text="preset"></button>
+                    </template>
+                </div>
+                <input type="text" x-model="form.note"
+                       placeholder="Nhập ghi chú giao hàng..."
+                       class="w-full h-10 px-3.5 rounded-xl border border-slate-300 focus:border-[#1A2536] text-xs text-slate-800 focus:outline-none">
+            </div>
+        </div>
+
+        <!-- KHỐI 4: CHỌN GÓI CƯỚC NHẤT TÍN (master_services) -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-2.5">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">4. Gói dịch vụ Nhất Tín</h2>
+                <span x-show="quoting" x-cloak class="text-[11px] font-semibold text-slate-500">Đang tính cước...</span>
+            </div>
+
+            <template x-if="quotes.length === 0">
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
+                    Chọn đầy đủ Tỉnh/TP và Phường/Xã người nhận để xem bảng giá 4 gói dịch vụ.
+                </div>
+            </template>
+
+            <div class="space-y-2">
+                <template x-for="svc in quotes" :key="svc.service_id">
+                    <button type="button" @click="form.service_id = svc.service_id"
+                            :class="form.service_id === svc.service_id ? 'border-[#1A2536] bg-amber-50/60 ring-1 ring-[#1A2536]' : 'border-slate-200 bg-white hover:bg-slate-50'"
+                            class="w-full p-3 rounded-xl border text-left transition flex items-center justify-between gap-3">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-extrabold text-[#1A2536]" x-text="svc.service_name"></span>
+                                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600" x-text="svc.service_code"></span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                Dự kiến: <strong class="text-slate-700" x-text="svc.lead_time"></strong>
+                                <span x-show="svc.cod_fee > 0" x-text="' • COD: ' + formatMoney(svc.cod_fee)"></span>
+                                <span x-show="svc.insurr_fee > 0" x-text="' • BH: ' + formatMoney(svc.insurr_fee)"></span>
+                            </p>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <p class="text-sm font-black text-[#1A2536]" x-text="formatMoney(svc.total_fee)"></p>
+                            <p class="text-[10px] text-slate-400" x-text="'Cước: ' + formatMoney(svc.main_fee)"></p>
+                        </div>
+                    </button>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    <!-- THANH CHỐT ĐƠN CỐ ĐỊNH TRÊN THANH ĐIỀU HƯỚNG -->
+    <div class="fixed bottom-[92px] left-0 right-0 z-40 px-4 pointer-events-none">
+        <div class="max-w-md mx-auto bg-[#1A2536] text-white rounded-2xl p-3 shadow-xl flex items-center justify-between gap-2.5 pointer-events-auto">
+            <div class="min-w-0">
+                <p class="text-[10px] text-slate-300 truncate" x-text="selectedPaymentLabel"></p>
+                <p class="text-base font-black text-[#FFD400]"
+                   x-text="selectedQuote ? formatMoney(selectedQuote.total_fee) : '0 đ'"></p>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" @click="submitOrder(1)" :disabled="submitting"
+                        class="h-11 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold disabled:opacity-60 transition">
+                    Lưu nháp
+                </button>
+                <button type="button" @click="submitOrder(0)" :disabled="submitting"
+                        class="h-11 px-4 rounded-xl bg-[#FFD400] hover:bg-[#f2c900] active:scale-[0.98] text-[#1A2536] text-xs font-extrabold disabled:opacity-60 transition flex items-center gap-1.5">
+                    <span x-show="submitting" x-cloak class="w-3.5 h-3.5 border-2 border-[#1A2536] border-t-transparent rounded-full animate-spin"></span>
+                    <span x-text="submitting ? 'Đang gửi...' : 'Tạo vận đơn'"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CHỌN ĐỊA CHỈ TỪ SỔ ĐỊA CHỈ -->
+    <div x-show="pickerOpen" x-cloak class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/60">
+        <div @click.away="pickerOpen = false"
+             class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl max-h-[85dvh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="shrink-0 px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="text-sm font-extrabold text-[#1A2536]"
+                    x-text="pickerType === 'pickup' ? 'Chọn kho lấy hàng' : (pickerType === 'return' ? 'Chọn kho hoàn hàng' : 'Chọn người nhận đã lưu')"></h3>
+                <button type="button" @click="pickerOpen = false"
+                        class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+            </div>
+
+            <div class="px-4 pt-3">
+                <input type="text" x-model="pickerSearch" placeholder="Tìm nhanh tên, SĐT, địa chỉ..."
+                       class="w-full h-10 px-3.5 rounded-xl border border-slate-300 text-xs focus:border-[#1A2536] focus:outline-none">
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4 space-y-2.5">
+                <template x-if="filteredPickerItems.length === 0">
+                    <div class="py-8 text-center text-xs text-slate-500">
+                        Không có địa chỉ phù hợp. <a href="/address-book" class="font-bold text-sky-600 underline">Mở Sổ địa chỉ</a>
+                    </div>
+                </template>
+                <template x-for="item in filteredPickerItems" :key="item.id">
+                    <button type="button" @click="applyPickedAddress(item)"
+                            class="w-full p-3.5 rounded-xl border border-slate-200 hover:border-[#1A2536] text-left transition block">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-[#1A2536]" x-text="item.contact_name + ' • ' + item.phone"></span>
+                            <span x-show="item.is_default" class="text-[10px] font-bold px-2 py-0.5 rounded bg-[#FFD400] text-[#1A2536]">Mặc định</span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1"
+                           x-text="item.street_address + ', ' + item.ward_name + ', ' + item.province_name"></p>
+                    </button>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL KẾT QUẢ TẠO VẬN ĐƠN -->
+    <div x-show="createdResult" x-cloak class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+        <div class="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl text-center space-y-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center text-xl font-black">
+                ✓
+            </div>
+            <div>
+                <h3 class="text-base font-extrabold text-[#1A2536]"
+                    x-text="createdResult?.bill?.is_draft ? 'Đã lưu vận đơn nháp!' : 'Tạo vận đơn thành công!'"></h3>
+                <p class="text-xs text-slate-500 mt-0.5" x-text="createdResult?.service_name"></p>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <p class="text-[11px] text-slate-500">Mã vận đơn</p>
+                <p class="text-lg font-mono font-black text-[#1A2536] tracking-wider mt-0.5"
+                   x-text="createdResult?.bill?.bill_code"></p>
+                <button type="button" @click="copyBillCode()"
+                        class="mt-2 px-3 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700 hover:bg-slate-100">
+                    <span x-text="copied ? 'Đã sao chép!' : 'Sao chép mã vận đơn'"></span>
+                </button>
+            </div>
+
+            <div class="text-xs text-slate-600 space-y-1 px-2">
+                <div class="flex justify-between">
+                    <span>Cước chính:</span>
+                    <strong x-text="formatMoney(createdResult?.fees?.main_fee || 0)"></strong>
+                </div>
+                <div class="flex justify-between">
+                    <span>Tổng phí:</span>
+                    <strong class="text-[#1A2536]" x-text="formatMoney(createdResult?.fees?.total_fee || 0)"></strong>
+                </div>
+            </div>
+
+            <div class="pt-1 flex items-center gap-2.5">
+                <button type="button" @click="resetForNextOrder()"
+                        class="flex-1 h-11 rounded-xl border border-slate-300 text-xs font-bold text-slate-700">
+                    Tạo đơn khác
+                </button>
+                <a href="/"
+                   class="flex-1 h-11 rounded-xl bg-[#1A2536] text-white text-xs font-bold flex items-center justify-center">
+                    Về trang chủ
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script id="master-catalogs-json" type="application/json">{{ catalogs | tojson }}</script>
+
+<script>
+function normalizeVi(str) {
+    if (!str) return '';
+    return str.toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+}
+
+function createOrderApp() {
+    const vnPhoneRegex = /^0(2\d{9}|[35789]\d{8})$/;
+    let parsedCatalogs = { services: [], payment_methods: [], cargo_types: [] };
+    try {
+        parsedCatalogs = JSON.parse(document.getElementById('master-catalogs-json').textContent || '{}');
+    } catch (e) {}
+
+    function cleanPhone(raw) {
+        let c = (raw || '').replace(/[\s.\-()]/g, '').trim();
+        if (c.startsWith('+84')) c = '0' + c.slice(3);
+        else if (c.startsWith('84') && (c.length === 11 || c.length === 12)) c = '0' + c.slice(2);
+        return c;
+    }
+
+    return {
+        catalogs: parsedCatalogs,
+        dvhcList: [],
+        addressBook: [],
+        quotes: [],
+        isMockMode: true,
+        quoting: false,
+        submitting: false,
+        globalError: '',
+        errors: {},
+
+        provinceQuery: '',
+        wardQuery: '',
+        provinceDropdownOpen: false,
+        wardDropdownOpen: false,
+
+        pickerOpen: false,
+        pickerType: 'pickup',
+        pickerSearch: '',
+
+        createdResult: null,
+        copied: false,
+        _quoteTimer: null,
+
+        form: {
+            is_draft: 0,
+            ref_code: '',
+            service_id: 90,
+            payment_method_id: 10,
+            cargo_type_id: 2,
+            is_return_doc: 0,
+            is_installation: 0,
+            is_partial: 0,
+            is_return_org: 1,
+
+            partner_address_id: 0,
+            s_name: '',
+            s_phone: '',
+            s_address: '',
+            s_province_code: '',
+            s_province_name: '',
+            s_district_name: '',
+            s_ward_code: '',
+            s_ward_name: '',
+
+            r_name: '',
+            r_phone: '',
+            r_address: '',
+            r_province_code: '',
+            r_province_name: '',
+            r_district_name: '',
+            r_ward_code: '',
+            r_ward_name: '',
+            r_ward_note: '',
+            r_city_id: null,
+            save_receiver_to_book: true,
+
+            return_name: '',
+            return_phone: '',
+            return_address: '',
+            return_province_code: '',
+            return_province_name: '',
+            return_ward_code: '',
+            return_ward_name: '',
+
+            cargo_content: '',
+            description: '',
+            package_no: 1,
+            weight_gram: 500,
+            length_cm: 15,
+            width_cm: 10,
+            height_cm: 10,
+            cod_amount: 0,
+            cargo_value: 0,
+            note: 'Cho xem hàng, không cho thử',
+        },
+
+        async init() {
+            const [dvhcRes, addrRes] = await Promise.all([
+                fetch('/static/data/dvhc_new.json'),
+                fetch('/api/address-book'),
+            ]);
+            if (dvhcRes.ok) this.dvhcList = await dvhcRes.json();
+            if (addrRes.ok) {
+                const data = await addrRes.json();
+                this.addressBook = data.items || [];
+                const defaultPickup = this.addressBook.find(i => i.type === 'pickup' && i.is_default)
+                    || this.addressBook.find(i => i.type === 'pickup');
+                if (defaultPickup) {
+                    this.applyPickedAddress(defaultPickup, 'pickup');
+                }
+            }
+        },
+
+        get deliveryContacts() {
+            return this.addressBook.filter(i => i.type === 'delivery');
+        },
+
+        get dimensionKg() {
+            const l = Number(this.form.length_cm) || 0;
+            const w = Number(this.form.width_cm) || 0;
+            const h = Number(this.form.height_cm) || 0;
+            return (l > 0 && w > 0 && h > 0) ? (l * w * h) / 6000 : 0;
+        },
+
+        get selectedQuote() {
+            return this.quotes.find(q => q.service_id === this.form.service_id) || this.quotes[0] || null;
+        },
+
+        get selectedPaymentLabel() {
+            const pm = (this.catalogs.payment_methods || []).find(p => p.payment_method_id === this.form.payment_method_id);
+            return pm ? pm.name : 'Tổng cước ước tính';
+        },
+
+        get filteredProvinces() {
+            const q = normalizeVi(this.provinceQuery);
+            if (!q || (this.form.r_province_code && normalizeVi(this.form.r_province_name) === q)) {
+                return this.dvhcList;
+            }
+            return this.dvhcList.filter(p => normalizeVi(p.name).includes(q) || p.code.includes(q));
+        },
+
+        get currentProvince() {
+            return this.dvhcList.find(p => p.code === this.form.r_province_code) || null;
+        },
+
+        get filteredWards() {
+            const prov = this.currentProvince;
+            if (!prov) return [];
+            const q = normalizeVi(this.wardQuery);
+            if (!q || (this.form.r_ward_code && normalizeVi(this.form.r_ward_name) === q)) {
+                return prov.wards;
+            }
+            return prov.wards.filter(w =>
+                normalizeVi(w.name).includes(q) ||
+                w.code.includes(q) ||
+                normalizeVi(w.old_keywords || '').includes(q) ||
+                normalizeVi(w.note || '').includes(q)
+            );
+        },
+
+        get filteredPickerItems() {
+            const q = normalizeVi(this.pickerSearch);
+            return this.addressBook.filter(item => {
+                if (item.type !== this.pickerType) return false;
+                if (!q) return true;
+                return normalizeVi(`${item.label} ${item.contact_name} ${item.phone} ${item.street_address} ${item.ward_name} ${item.province_name}`).includes(q);
+            });
+        },
+
+        formatMoney(val) {
+            return Number(val || 0).toLocaleString('vi-VN') + ' đ';
+        },
+
+        toggleFlag(key) {
+            this.form[key] = this.form[key] === 1 ? 0 : 1;
+            this.scheduleQuote();
+        },
+
+        toggleReturnOrg(checked) {
+            this.form.is_return_org = checked ? 1 : 0;
+            if (!checked && !this.form.return_address) {
+                const defReturn = this.addressBook.find(i => i.type === 'return' && i.is_default)
+                    || this.addressBook.find(i => i.type === 'return');
+                if (defReturn) this.applyPickedAddress(defReturn, 'return');
+            }
+        },
+
+        openAddressPicker(type) {
+            this.pickerType = type;
+            this.pickerSearch = '';
+            this.pickerOpen = true;
+        },
+
+        applyPickedAddress(item, forceType = null) {
+            const targetType = forceType || this.pickerType;
+            if (targetType === 'pickup') {
+                this.form.partner_address_id = item.partner_address_id || 0;
+                this.form.s_name = item.contact_name;
+                this.form.s_phone = item.phone;
+                this.form.s_address = item.street_address;
+                this.form.s_province_code = item.province_code;
+                this.form.s_province_name = item.province_name;
+                this.form.s_district_name = item.district_name || '';
+                this.form.s_ward_code = item.ward_code;
+                this.form.s_ward_name = item.ward_name;
+                delete this.errors.sender;
+            } else if (targetType === 'return') {
+                this.form.return_name = item.contact_name;
+                this.form.return_phone = item.phone;
+                this.form.return_address = item.street_address;
+                this.form.return_province_code = item.province_code;
+                this.form.return_province_name = item.province_name;
+                this.form.return_ward_code = item.ward_code;
+                this.form.return_ward_name = item.ward_name;
+            } else {
+                this.form.r_name = item.contact_name;
+                this.form.r_phone = item.phone;
+                this.form.r_address = item.street_address;
+                this.form.r_city_id = item.city_id || null;
+                this.form.r_province_code = item.province_code;
+                this.form.r_province_name = item.province_name;
+                this.form.r_district_name = item.district_name || '';
+                this.form.r_ward_code = item.ward_code;
+                this.form.r_ward_name = item.ward_name;
+                this.form.r_ward_note = item.ward_note || '';
+                this.form.save_receiver_to_book = false;
+                this.provinceQuery = item.province_name;
+                this.wardQuery = item.ward_name;
+                delete this.errors.r_name;
+                delete this.errors.r_phone;
+                delete this.errors.r_province;
+                delete this.errors.r_ward;
+                delete this.errors.r_address;
+            }
+            this.pickerOpen = false;
+            this.scheduleQuote();
+        },
+
+        onReceiverPhoneBlur() {
+            this.validateField('r_phone');
+            const phone = cleanPhone(this.form.r_phone);
+            if (vnPhoneRegex.test(phone) && !this.form.r_name) {
+                const matched = this.deliveryContacts.find(c => cleanPhone(c.phone) === phone);
+                if (matched) this.applyPickedAddress(matched, 'delivery');
+            }
+        },
+
+        onProvinceSearchInput() {
+            this.provinceDropdownOpen = true;
+            if (this.form.r_province_code && normalizeVi(this.provinceQuery) !== normalizeVi(this.form.r_province_name)) {
+                this.form.r_province_code = '';
+                this.form.r_province_name = '';
+                this.form.r_city_id = null;
+                this.clearWard(false);
+            }
+        },
+
+        selectProvince(p) {
+            this.form.r_province_code = p.code;
+            this.form.r_province_name = p.name;
+            this.form.r_city_id = p.city_id;
+            this.provinceQuery = p.name;
+            this.provinceDropdownOpen = false;
+            delete this.errors.r_province;
+            this.clearWard(false);
+            this.$nextTick(() => this.$refs.wardInput?.focus());
+        },
+
+        clearProvince() {
+            this.provinceQuery = '';
+            this.form.r_province_code = '';
+            this.form.r_province_name = '';
+            this.form.r_city_id = null;
+            this.provinceDropdownOpen = true;
+            this.clearWard(false);
+            this.$nextTick(() => this.$refs.provinceInput?.focus());
+        },
+
+        closeProvinceDropdown() {
+            if (!this.provinceDropdownOpen) return;
+            this.provinceDropdownOpen = false;
+            this.provinceQuery = this.form.r_province_code ? this.form.r_province_name : '';
+        },
+
+        onWardSearchInput() {
+            this.wardDropdownOpen = true;
+            if (this.form.r_ward_code && normalizeVi(this.wardQuery) !== normalizeVi(this.form.r_ward_name)) {
+                this.form.r_ward_code = '';
+                this.form.r_ward_name = '';
+                this.form.r_ward_note = '';
+            }
+        },
+
+        selectWard(w) {
+            this.form.r_ward_code = w.code;
+            this.form.r_ward_name = w.name;
+            this.form.r_ward_note = w.note || '';
+            this.wardQuery = w.name;
+            this.wardDropdownOpen = false;
+            delete this.errors.r_ward;
+            this.scheduleQuote();
+            this.$nextTick(() => this.$refs.rAddressInput?.focus());
+        },
+
+        clearWard(refocus = true) {
+            this.wardQuery = '';
+            this.form.r_ward_code = '';
+            this.form.r_ward_name = '';
+            this.form.r_ward_note = '';
+            this.quotes = [];
+            if (refocus && this.form.r_province_code) {
+                this.wardDropdownOpen = true;
+                this.$nextTick(() => this.$refs.wardInput?.focus());
+            }
+        },
+
+        closeWardDropdown() {
+            if (!this.wardDropdownOpen) return;
+            this.wardDropdownOpen = false;
+            this.wardQuery = this.form.r_ward_code ? this.form.r_ward_name : '';
+        },
+
+        scheduleQuote() {
+            clearTimeout(this._quoteTimer);
+            if (!this.form.s_province_code || !this.form.s_ward_code ||
+                !this.form.r_province_code || !this.form.r_ward_code) {
+                return;
+            }
+            this._quoteTimer = setTimeout(() => this.fetchQuotes(), 250);
+        },
+
+        async fetchQuotes() {
+            this.quoting = true;
+            try {
+                const res = await fetch('/api/orders/calculate-fee', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        s_province_code: this.form.s_province_code,
+                        s_ward_code: this.form.s_ward_code,
+                        r_province_code: this.form.r_province_code,
+                        r_ward_code: this.form.r_ward_code,
+                        weight_gram: Math.max(50, Number(this.form.weight_gram) || 500),
+                        length_cm: Math.max(0, Number(this.form.length_cm) || 0),
+                        width_cm: Math.max(0, Number(this.form.width_cm) || 0),
+                        height_cm: Math.max(0, Number(this.form.height_cm) || 0),
+                        cod_amount: Math.max(0, Number(this.form.cod_amount) || 0),
+                        cargo_value: Math.max(0, Number(this.form.cargo_value) || 0),
+                        is_return_doc: this.form.is_return_doc,
+                        is_installation: this.form.is_installation,
+                    }),
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    this.isMockMode = !!data.is_mock;
+                    this.quotes = data.services || [];
+                }
+            } finally {
+                this.quoting = false;
+            }
+        },
+
+        validateField(field) {
+            if (field === 'r_phone') {
+                const c = cleanPhone(this.form.r_phone);
+                if (!vnPhoneRegex.test(c)) {
+                    this.errors.r_phone = 'SĐT người nhận không hợp lệ (VD: 0901234567).';
+                    return false;
+                }
+                this.form.r_phone = c;
+                delete this.errors.r_phone;
+                return true;
+            }
+            if (field === 'r_name') {
+                if ((this.form.r_name || '').trim().length < 2) {
+                    this.errors.r_name = 'Vui lòng nhập tên người nhận (tối thiểu 2 ký tự).';
+                    return false;
+                }
+                delete this.errors.r_name;
+                return true;
+            }
+            if (field === 'r_address') {
+                if ((this.form.r_address || '').trim().length < 4) {
+                    this.errors.r_address = 'Vui lòng nhập số nhà, tên đường đầy đủ.';
+                    return false;
+                }
+                delete this.errors.r_address;
+                return true;
+            }
+            if (field === 'cargo_content') {
+                if (!(this.form.cargo_content || '').trim()) {
+                    this.errors.cargo_content = 'Vui lòng nhập tên hàng hóa.';
+                    return false;
+                }
+                delete this.errors.cargo_content;
+                return true;
+            }
+            return true;
+        },
+
+        validateAll() {
+            this.errors = {};
+            if (!this.form.s_province_code || !this.form.s_ward_code) {
+                this.errors.sender = 'Vui lòng chọn kho lấy hàng trước khi tạo vận đơn.';
+            }
+            this.validateField('r_phone');
+            this.validateField('r_name');
+            if (!this.form.r_province_code) this.errors.r_province = 'Vui lòng chọn Tỉnh/Thành phố.';
+            if (!this.form.r_ward_code) this.errors.r_ward = 'Vui lòng chọn Phường/Xã.';
+            this.validateField('r_address');
+            this.validateField('cargo_content');
+            return Object.keys(this.errors).length === 0;
+        },
+
+        async submitOrder(isDraft = 0) {
+            this.globalError = '';
+            if (!this.validateAll()) {
+                this.globalError = 'Vui lòng kiểm tra lại các trường báo đỏ phía trên.';
+                return;
+            }
+
+            this.form.is_draft = isDraft;
+            this.submitting = true;
+            try {
+                const res = await fetch('/api/orders', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.form),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.globalError = data.detail || 'Không thể tạo vận đơn.';
+                    return;
+                }
+                this.createdResult = data;
+                this.copied = false;
+            } catch (e) {
+                this.globalError = 'Lỗi kết nối máy chủ. Vui lòng thử lại.';
+            } finally {
+                this.submitting = false;
+            }
+        },
+
+        async copyBillCode() {
+            const code = this.createdResult?.bill?.bill_code;
+            if (!code) return;
+            await navigator.clipboard.writeText(code);
+            this.copied = true;
+            setTimeout(() => { this.copied = false; }, 2500);
+        },
+
+        resetForNextOrder() {
+            this.createdResult = null;
+            this.quotes = [];
+            this.provinceQuery = '';
+            this.wardQuery = '';
+            this.form.ref_code = '';
+            this.form.r_name = '';
+            this.form.r_phone = '';
+            this.form.r_address = '';
+            this.form.r_city_id = null;
+            this.form.r_province_code = '';
+            this.form.r_province_name = '';
+            this.form.r_ward_code = '';
+            this.form.r_ward_name = '';
+            this.form.r_ward_note = '';
+            this.form.cargo_content = '';
+            this.form.cod_amount = 0;
+            this.form.cargo_value = 0;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    };
+}
+</script>
+{% endblock %}

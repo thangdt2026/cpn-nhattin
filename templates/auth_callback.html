@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Đang xác thực - TL Logistics</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#F5F6F8] min-h-screen flex items-center justify-center p-4 text-slate-800">
+    <div class="bg-white max-w-sm w-full rounded-3xl p-6 text-center shadow-lg border border-slate-100">
+        <div class="w-10 h-10 mx-auto border-4 border-[#FFD400] border-t-[#1A2536] rounded-full animate-spin"></div>
+        <h1 id="status-title" class="mt-4 text-sm font-extrabold text-[#1A2536]">Đang hoàn tất đăng nhập...</h1>
+        <p id="status-desc" class="mt-1 text-xs text-slate-500">Vui lòng chờ trong giây lát</p>
+    </div>
+
+    <script>
+    (async function handleAuthCallback() {
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+        const queryParams = new URLSearchParams(window.location.search);
+
+        const err = hashParams.get("error_description") || queryParams.get("error_description")
+                 || hashParams.get("error") || queryParams.get("error");
+        if (err) {
+            window.location.replace("/login?error=" + encodeURIComponent(err));
+            return;
+        }
+
+        const accessToken = hashParams.get("access_token");
+        const refreshToken = hashParams.get("refresh_token") || "";
+
+        if (!accessToken) {
+            window.location.replace("/login?error=" + encodeURIComponent("Không nhận được phiên đăng nhập từ nhà cung cấp."));
+            return;
+        }
+
+        try {
+            const res = await fetch("/auth/set-session", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    access_token: accessToken,
+                    refresh_token: refreshToken
+                })
+            });
+            const data = await res.json();
+            if (res.ok && data.redirect_to) {
+                window.location.replace(data.redirect_to);
+            } else {
+                window.location.replace("/login?error=" + encodeURIComponent("Không thể lưu phiên đăng nhập."));
+            }
+        } catch (e) {
+            document.getElementById("status-title").textContent = "Lỗi kết nối máy chủ";
+            document.getElementById("status-desc").textContent = "Vui lòng tải lại trang hoặc quay về trang đăng nhập.";
+        }
+    })();
+    </script>
+</body>
+</html>

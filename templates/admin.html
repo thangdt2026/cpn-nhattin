@@ -1,0 +1,511 @@
+{% extends "base.html" %}
+{% block title %}Quản trị Chủ App - Admin Dashboard{% endblock %}
+
+{% block content %}
+<div x-data="adminDashboardApp()" x-init="init()" class="pb-10">
+
+    <!-- HEADER ADMIN -->
+    <div class="bg-[#1A2536] text-white pt-5 pb-10 px-4 rounded-b-[32px]">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <a href="/settings"
+                   class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </a>
+                <div>
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#FFD400]">Admin Dashboard</span>
+                    <h1 class="text-base font-extrabold leading-tight">Quản trị Hệ thống & Bảng giá</h1>
+                </div>
+            </div>
+        </div>
+
+        <!-- KPI TOÀN SÀN -->
+        <div class="grid grid-cols-3 gap-2 mt-4">
+            <div class="bg-white/10 rounded-2xl p-3">
+                <p class="text-[10px] text-slate-300">Tổng vận đơn</p>
+                <p class="text-base font-black text-white mt-0.5">{{ stats.total_bills }}</p>
+            </div>
+            <div class="bg-white/10 rounded-2xl p-3">
+                <p class="text-[10px] text-slate-300">Doanh thu cước App</p>
+                <p class="text-sm font-black text-[#FFD400] mt-0.5">{{ "{:,.0f}".format(stats.total_app_fee) }}đ</p>
+            </div>
+            <div class="bg-white/10 rounded-2xl p-3">
+                <p class="text-[10px] text-slate-300">Khách / Shop</p>
+                <p class="text-base font-black text-emerald-400 mt-0.5">{{ stats.total_shops }}</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST THÔNG BÁO -->
+    <div x-show="toast.show" x-cloak class="px-4 mt-3">
+        <div class="p-3 rounded-xl text-xs font-semibold border flex items-center justify-between gap-2"
+             :class="toast.type === 'error' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'">
+            <span x-text="toast.message"></span>
+            <button type="button" @click="toast.show = false" class="font-bold px-1">✕</button>
+        </div>
+    </div>
+
+    <!-- THANH CHUYỂN TAB ADMIN -->
+    <div class="px-4 -mt-5">
+        <div class="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl shadow-md border border-slate-100 text-xs font-bold">
+            <button type="button" @click="activeTab = 'pricing'"
+                    class="py-2.5 px-2 rounded-xl transition text-center"
+                    :class="activeTab === 'pricing' ? 'bg-[#FFD400] text-[#1A2536] font-extrabold' : 'text-slate-600'">
+                Bảng giá App
+            </button>
+            <button type="button" @click="activeTab = 'ntl'"
+                    class="py-2.5 px-2 rounded-xl transition text-center"
+                    :class="activeTab === 'ntl' ? 'bg-[#FFD400] text-[#1A2536] font-extrabold' : 'text-slate-600'">
+                API Nhất Tín
+            </button>
+            <button type="button" @click="activeTab = 'locations'"
+                    class="py-2.5 px-2 rounded-xl transition text-center"
+                    :class="activeTab === 'locations' ? 'bg-[#FFD400] text-[#1A2536] font-extrabold' : 'text-slate-600'">
+                Địa giới & Log
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- TAB 1: CẤU HÌNH BẢNG GIÁ DỊCH VỤ TIẾT KIỆM TOÀN HỆ THỐNG            -->
+    <!-- ==================================================================== -->
+    <form x-show="activeTab === 'pricing'" @submit.prevent="savePricing()" class="px-4 mt-4 space-y-3.5">
+
+        <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">1. Quy tắc quy đổi & Nấc cân</h3>
+                <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold">Áp dụng toàn App</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Chia quy đổi</label>
+                    <input type="number" x-model.number="pricing.volumetric_divisor"
+                           class="w-full h-10 px-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nấc đầu (kg)</label>
+                    <input type="number" step="0.5" x-model.number="pricing.base_weight_kg"
+                           class="w-full h-10 px-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Làm tròn (kg)</label>
+                    <input type="number" step="0.1" x-model.number="pricing.round_step_kg"
+                           class="w-full h-10 px-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-2.5">
+            <h3 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">2. Đơn giá 7 tuyến (VNĐ)</h3>
+            <div class="grid grid-cols-12 gap-2 text-[11px] font-bold text-slate-500 pb-1 border-b border-slate-100">
+                <div class="col-span-4">Tuyến</div>
+                <div class="col-span-4 text-right">Đến 10kg</div>
+                <div class="col-span-4 text-right">+1kg tiếp</div>
+            </div>
+
+            <template x-for="row in zoneRows" :key="row.baseKey">
+                <div class="grid grid-cols-12 gap-2 items-center">
+                    <div class="col-span-4 text-xs font-bold text-slate-800" x-text="row.label"></div>
+                    <div class="col-span-4">
+                        <input type="number" step="500" x-model.number="pricing[row.baseKey]"
+                               class="w-full h-9 px-2 rounded-lg border border-slate-300 text-xs font-bold text-right text-slate-900">
+                    </div>
+                    <div class="col-span-4">
+                        <input type="number" step="500" x-model.number="pricing[row.stepKey]"
+                               class="w-full h-9 px-2 rounded-lg border border-slate-300 text-xs font-bold text-right text-slate-900">
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-3">
+            <h3 class="text-xs font-extrabold uppercase tracking-wide text-[#1A2536]">3. Phụ phí & Dịch vụ gia tăng</h3>
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ngoại thành / Xã (%)</label>
+                    <input type="number" step="0.5" x-model.number="pricing.suburban_surcharge_pct"
+                           class="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Thuế VAT (%)</label>
+                    <input type="number" step="0.5" x-model.number="pricing.vat_pct"
+                           class="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Miễn phí COD đến (đ)</label>
+                    <input type="number" step="500000" x-model.number="pricing.cod_free_limit"
+                           class="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Phí vượt COD (%)</label>
+                    <input type="number" step="0.1" x-model.number="pricing.cod_fee_pct"
+                           class="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Khai giá bảo hiểm (%)</label>
+                    <input type="number" step="0.1" x-model.number="pricing.insurance_fee_pct"
+                           class="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Thu hồi chứng từ (đ)</label>
+                    <input type="number" step="1000" x-model.number="pricing.return_doc_fee"
+                           class="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-900">
+                </div>
+            </div>
+        </div>
+
+        <button type="submit" :disabled="savingPricing"
+                class="w-full bg-[#1A2536] hover:bg-[#24334a] disabled:opacity-60 text-white font-bold text-sm py-3.5 rounded-2xl shadow-sm transition">
+            <span x-text="savingPricing ? 'Đang lưu bảng giá...' : 'Lưu Bảng Giá Dịch Vụ Tiết Kiệm'"></span>
+        </button>
+    </form>
+
+    <!-- ==================================================================== -->
+    <!-- TAB 2: KẾT NỐI TÀI KHOẢN NHẤT TÍN LOGISTICS & WEBHOOK               -->
+    <!-- ==================================================================== -->
+    <div x-show="activeTab === 'ntl'" x-cloak class="px-4 mt-4 space-y-3.5">
+        <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <h3 class="text-sm font-extrabold text-[#1A2536]">Tài khoản API Nhất Tín v3</h3>
+                    <p class="text-[11px] text-slate-500">Dùng để đồng bộ vận đơn toàn sàn sang Nhất Tín</p>
+                </div>
+                <span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      x-text="ntlSource !== 'none' ? 'Đã cấu hình' : 'Chưa kết nối'">
+                </span>
+            </div>
+
+            <form @submit.prevent="saveNtlConfig()" class="space-y-3">
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" @click="ntlForm.environment = 'sandbox'"
+                            class="py-2.5 px-3 rounded-xl border text-xs font-bold transition text-left"
+                            :class="ntlForm.environment === 'sandbox' ? 'border-[#1A2536] bg-[#1A2536] text-white' : 'border-slate-300 bg-white text-slate-700'">
+                        <div>Sandbox</div>
+                        <div class="text-[10px] font-normal opacity-75 truncate">apisandbox.ntlogistics.vn</div>
+                    </button>
+                    <button type="button" @click="ntlForm.environment = 'production'"
+                            class="py-2.5 px-3 rounded-xl border text-xs font-bold transition text-left"
+                            :class="ntlForm.environment === 'production' ? 'border-[#1A2536] bg-[#1A2536] text-white' : 'border-slate-300 bg-white text-slate-700'">
+                        <div>Production</div>
+                        <div class="text-[10px] font-normal opacity-75 truncate">apiws.ntlogistics.vn</div>
+                    </button>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Partner ID</label>
+                    <input type="text" x-model="ntlForm.partner_id" placeholder="VD: 123736"
+                           class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-800">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Username *</label>
+                    <input type="text" x-model="ntlForm.username" required
+                           class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-800">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+                    <input type="password" x-model="ntlForm.password_secret" placeholder="Để trống nếu giữ nguyên"
+                           class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-800">
+                </div>
+
+                <label class="flex items-center justify-between pt-1 cursor-pointer">
+                    <span class="text-xs font-semibold text-slate-700">Kích hoạt đẩy đơn sang Nhất Tín</span>
+                    <input type="checkbox" x-model="ntlForm.is_active" class="w-4 h-4 accent-[#1A2536]">
+                </label>
+
+                <div class="grid grid-cols-2 gap-2.5 pt-2">
+                    <button type="submit" :disabled="savingNtl"
+                            class="bg-[#FFD400] hover:bg-[#f2c900] text-[#1A2536] font-bold text-xs py-3 rounded-xl transition">
+                        <span x-text="savingNtl ? 'Đang lưu...' : 'Lưu kết nối'"></span>
+                    </button>
+                    <button type="button" @click="testNtlConnection()" :disabled="testingNtl"
+                            class="bg-[#1A2536] hover:bg-[#25344b] text-white font-semibold text-xs py-3 rounded-xl transition">
+                        <span x-text="testingNtl ? 'Đang kiểm tra...' : 'Test JWT'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Webhook chiều về -->
+        <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold text-[#1A2536]">Webhook cập nhật hành trình</h3>
+                <button type="button" @click="rotateWebhookToken()" class="text-[11px] font-bold text-sky-700 hover:underline">
+                    Đổi Token
+                </button>
+            </div>
+
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Callback URL</label>
+                <div class="flex items-center gap-2">
+                    <input type="text" readonly :value="ntlForm.webhook_callback_url || defaultWebhookUrl"
+                           class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 bg-slate-50 text-slate-700">
+                    <button type="button" @click="copyText(ntlForm.webhook_callback_url || defaultWebhookUrl)"
+                            class="shrink-0 px-3 py-2 rounded-xl bg-slate-100 text-xs font-bold text-[#1A2536]">Copy</button>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Authorization Token</label>
+                <div class="flex items-center gap-2">
+                    <input type="text" readonly :value="ntlForm.webhook_auth_token || 'Chưa sinh token'"
+                           class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300 bg-slate-50 text-slate-700">
+                    <button type="button" @click="copyText(ntlForm.webhook_auth_token)"
+                            class="shrink-0 px-3 py-2 rounded-xl bg-slate-100 text-xs font-bold text-[#1A2536]">Copy</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- TAB 3: DANH MỤC 34 TỈNH/XÃ & NHẬT KÝ API                            -->
+    <!-- ==================================================================== -->
+    <div x-show="activeTab === 'locations'" x-cloak class="px-4 mt-4 space-y-3.5">
+        <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-3">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-sm font-extrabold text-[#1A2536]">Danh mục Tỉnh/Thành & Phường/Xã</h3>
+                    <p class="text-[11px] text-slate-500">Hiện có: <strong class="text-[#1A2536]" x-text="provincesCount"></strong> Tỉnh/TP</p>
+                </div>
+            </div>
+
+            <input type="file" accept=".json" @change="handleLocationFileUpload($event)"
+                   class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border file:border-slate-300 file:text-xs file:font-semibold file:bg-slate-50 file:text-[#1A2536]">
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-2.5">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-[#1A2536]">Nhật ký đồng bộ API Nhất Tín</span>
+                <button type="button" @click="loadApiLogs()" class="text-[11px] font-semibold text-sky-700 hover:underline">Làm mới</button>
+            </div>
+
+            <template x-if="apiLogs.length === 0">
+                <p class="text-[11px] text-slate-400 py-2">Chưa có lịch sử gọi API.</p>
+            </template>
+
+            <div class="space-y-2 max-h-72 overflow-y-auto">
+                <template x-for="log in apiLogs" :key="log.id">
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-[11px]">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-mono font-bold text-[#1A2536] truncate" x-text="log.endpoint"></span>
+                            <span class="px-2 py-0.5 rounded-full font-bold shrink-0"
+                                  :class="log.is_success ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'"
+                                  x-text="(log.http_status || 'ERR') + ' • ' + log.duration_ms + 'ms'"></span>
+                        </div>
+                        <p x-show="log.error_message" x-text="log.error_message" class="text-red-600 mt-1"></p>
+                        <p class="text-[10px] text-slate-400 mt-0.5" x-text="log.created_at"></p>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script id="admin-pricing-json" type="application/json">{{ pricing | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function adminDashboardApp() {
+    let initialPricing = {};
+    try {
+        initialPricing = JSON.parse(document.getElementById('admin-pricing-json').textContent || '{}');
+    } catch (e) {}
+
+    return {
+        activeTab: 'pricing',
+        defaultWebhookUrl: window.location.origin + '/api/webhooks/ntl',
+        pricing: initialPricing,
+        ntlSource: 'none',
+        provincesCount: 0,
+        apiLogs: [],
+        savingPricing: false,
+        savingNtl: false,
+        testingNtl: false,
+        toast: { show: false, type: 'success', message: '' },
+
+        zoneRows: [
+            { label: 'Nội Tỉnh', baseKey: 'noi_tinh_base', stepKey: 'noi_tinh_step' },
+            { label: 'Nội Miền 1', baseKey: 'noi_mien_1_base', stepKey: 'noi_mien_1_step' },
+            { label: 'Nội Miền 2', baseKey: 'noi_mien_2_base', stepKey: 'noi_mien_2_step' },
+            { label: 'Cận Miền 1', baseKey: 'can_mien_1_base', stepKey: 'can_mien_1_step' },
+            { label: 'Cận Miền 2', baseKey: 'can_mien_2_base', stepKey: 'can_mien_2_step' },
+            { label: 'Liên Miền 1', baseKey: 'lien_mien_1_base', stepKey: 'lien_mien_1_step' },
+            { label: 'Liên Miền 2', baseKey: 'lien_mien_2_base', stepKey: 'lien_mien_2_step' },
+        ],
+
+        ntlForm: {
+            environment: 'sandbox',
+            partner_id: '',
+            username: '',
+            password_secret: '',
+            webhook_callback_url: '',
+            webhook_auth_token: '',
+            is_active: true
+        },
+
+        showToast(message, type = 'success') {
+            this.toast = { show: true, type, message };
+            setTimeout(() => { this.toast.show = false; }, 4500);
+        },
+
+        async init() {
+            await Promise.all([
+                this.loadNtlConfig(),
+                this.loadProvincesCount(),
+                this.loadApiLogs()
+            ]);
+        },
+
+        async savePricing() {
+            this.savingPricing = true;
+            try {
+                const res = await fetch('/api/settings/pricing', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.pricing)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.showToast(data.detail || 'Không thể lưu bảng giá.', 'error');
+                } else {
+                    this.showToast(data.message || 'Đã lưu bảng giá!');
+                }
+            } catch (e) {
+                this.showToast('Lỗi kết nối máy chủ.', 'error');
+            } finally {
+                this.savingPricing = false;
+            }
+        },
+
+        async loadNtlConfig() {
+            try {
+                const res = await fetch('/api/carrier/ntl/config');
+                if (!res.ok) return;
+                const data = await res.json();
+                this.ntlSource = data.source || 'none';
+                if (data.config) {
+                    this.ntlForm.environment = data.config.environment || 'sandbox';
+                    this.ntlForm.partner_id = data.config.partner_id || '';
+                    this.ntlForm.username = data.config.username || '';
+                    this.ntlForm.webhook_callback_url = data.config.webhook_callback_url || '';
+                    this.ntlForm.webhook_auth_token = data.config.webhook_auth_token || '';
+                    this.ntlForm.is_active = data.config.is_active !== false;
+                }
+            } catch (e) {}
+        },
+
+        async saveNtlConfig() {
+            this.savingNtl = true;
+            try {
+                const res = await fetch('/api/carrier/ntl/connect', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.ntlForm)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.showToast(data.detail || 'Không thể lưu cấu hình.', 'error');
+                } else {
+                    this.ntlForm.password_secret = '';
+                    await this.loadNtlConfig();
+                    this.showToast(data.message || 'Đã lưu cấu hình Nhất Tín.');
+                }
+            } finally {
+                this.savingNtl = false;
+            }
+        },
+
+        async testNtlConnection() {
+            this.testingNtl = true;
+            try {
+                const res = await fetch('/api/carrier/ntl/test', { method: 'POST' });
+                const data = await res.json();
+                await this.loadApiLogs();
+                if (!res.ok) {
+                    this.showToast(data.detail || 'Xác thực JWT thất bại.', 'error');
+                } else {
+                    this.showToast(data.message || 'Kết nối API Nhất Tín thành công!');
+                }
+            } finally {
+                this.testingNtl = false;
+            }
+        },
+
+        async rotateWebhookToken() {
+            if (!confirm('Tạo mới Webhook Authorization Token?')) return;
+            try {
+                const res = await fetch('/api/carrier/ntl/webhook-token', { method: 'POST' });
+                const data = await res.json();
+                if (res.ok) {
+                    this.ntlForm.webhook_callback_url = data.webhook_callback_url;
+                    this.ntlForm.webhook_auth_token = data.webhook_auth_token;
+                    this.showToast('Đã tạo Webhook Token mới.');
+                }
+            } catch (e) {}
+        },
+
+        async loadProvincesCount() {
+            try {
+                const res = await fetch('/api/locations/provinces');
+                if (res.ok) {
+                    const data = await res.json();
+                    this.provincesCount = (data.data || []).length;
+                }
+            } catch (e) {}
+        },
+
+        async handleLocationFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            try {
+                const parsed = JSON.parse(await file.text());
+                const payload = Array.isArray(parsed)
+                    ? { provinces: parsed, wards: [] }
+                    : { provinces: parsed.provinces || [], wards: parsed.wards || [] };
+
+                const res = await fetch('/api/carrier/locations/import', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    await this.loadProvincesCount();
+                    this.showToast(`Import thành công ${data.provinces_count} Tỉnh/TP & ${data.wards_count} Phường/Xã.`);
+                } else {
+                    this.showToast(data.detail || 'File JSON không đúng định dạng.', 'error');
+                }
+            } catch (e) {
+                this.showToast('Không đọc được file JSON.', 'error');
+            } finally {
+                event.target.value = '';
+            }
+        },
+
+        async loadApiLogs() {
+            try {
+                const res = await fetch('/api/carrier/ntl/logs?limit=20');
+                if (res.ok) {
+                    const data = await res.json();
+                    this.apiLogs = data.data || [];
+                }
+            } catch (e) {}
+        },
+
+        async copyText(text) {
+            if (!text) return;
+            try {
+                await navigator.clipboard.writeText(text);
+                this.showToast('Đã sao chép.');
+            } catch (e) {}
+        }
+    };
+}
+</script>
+{% endblock %}

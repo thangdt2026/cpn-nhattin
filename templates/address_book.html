@@ -1,0 +1,861 @@
+{% extends "base.html" %}
+{% block title %}Sổ địa chỉ - NT Logistics{% endblock %}
+
+{% block content %}
+<div x-data="addressBookApp()" x-init="init()" class="pb-6">
+
+    <!-- Header cố định -->
+    <div class="sticky top-0 z-30 bg-[#FFD400] px-4 pt-4 pb-3 shadow-xs">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <a href="/" class="w-9 h-9 rounded-xl bg-white/85 hover:bg-white flex items-center justify-center text-[#1A2536] transition shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </a>
+                <div>
+                    <h1 class="text-base font-extrabold text-[#1A2536] leading-tight">Sổ địa chỉ</h1>
+                    <p class="text-[11px] font-medium text-[#1A2536]/75">Danh mục 2 cấp chuẩn NT Logistics</p>
+                </div>
+            </div>
+
+            <button type="button" @click="openCreateModal()"
+                    class="inline-flex items-center gap-1.5 bg-[#1A2536] hover:bg-[#24334a] active:scale-[0.98] text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-xs transition shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                </svg>
+                <span>Thêm mới</span>
+            </button>
+        </div>
+
+        <!-- 3 Tabs khớp constraint address_book_type_check -->
+        <div class="grid grid-cols-3 gap-1 bg-[#1A2536]/10 p-1 rounded-xl mt-3">
+            <button type="button" @click="switchTab('pickup')"
+                    :class="activeType === 'pickup' ? 'bg-white text-[#1A2536] shadow-xs font-bold' : 'text-[#1A2536]/80 font-semibold'"
+                    class="py-2 rounded-lg text-xs transition flex items-center justify-center gap-1">
+                <span>Lấy hàng</span>
+                <span class="px-1.5 py-0.5 text-[10px] rounded-full bg-slate-100 text-slate-700" x-text="countByType('pickup')"></span>
+            </button>
+            <button type="button" @click="switchTab('delivery')"
+                    :class="activeType === 'delivery' ? 'bg-white text-[#1A2536] shadow-xs font-bold' : 'text-[#1A2536]/80 font-semibold'"
+                    class="py-2 rounded-lg text-xs transition flex items-center justify-center gap-1">
+                <span>Người nhận</span>
+                <span class="px-1.5 py-0.5 text-[10px] rounded-full bg-slate-100 text-slate-700" x-text="countByType('delivery')"></span>
+            </button>
+            <button type="button" @click="switchTab('return')"
+                    :class="activeType === 'return' ? 'bg-white text-[#1A2536] shadow-xs font-bold' : 'text-[#1A2536]/80 font-semibold'"
+                    class="py-2 rounded-lg text-xs transition flex items-center justify-center gap-1">
+                <span>Hoàn hàng</span>
+                <span class="px-1.5 py-0.5 text-[10px] rounded-full bg-slate-100 text-slate-700" x-text="countByType('return')"></span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Ô Live Search danh sách địa chỉ -->
+    <div class="px-4 pt-3">
+        <div class="flex items-center h-11 px-3.5 rounded-xl bg-white border border-slate-300 focus-within:border-[#1A2536] focus-within:ring-2 focus-within:ring-slate-100 transition">
+            <svg class="w-4 h-4 text-slate-400 mr-2.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+            </svg>
+            <input type="text" x-model="searchQuery"
+                   placeholder="Tìm nhanh tên, SĐT, đường, phường mới hoặc cũ..."
+                   class="w-full text-sm text-slate-800 placeholder-slate-400 focus:outline-none">
+            <button type="button" x-show="searchQuery" x-cloak @click="searchQuery = ''"
+                    class="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-500 flex items-center justify-center shrink-0">
+                ✕
+            </button>
+        </div>
+        <div x-show="searchQuery.trim()" x-cloak class="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 px-1">
+            <span>Tìm thấy <strong class="text-[#1A2536]" x-text="filteredItems.length"></strong> địa chỉ phù hợp</span>
+            <button type="button" @click="searchQuery = ''" class="font-semibold text-sky-600 hover:underline">Xóa bộ lọc</button>
+        </div>
+    </div>
+
+    <!-- Thông báo toast -->
+    <div x-show="toastMsg" x-cloak
+         class="mx-4 mt-3 px-3.5 py-2.5 rounded-xl bg-[#1A2536] text-white text-xs font-semibold flex items-center justify-between shadow-md">
+        <span x-text="toastMsg"></span>
+        <button type="button" @click="toastMsg = ''" class="ml-2 text-slate-300">✕</button>
+    </div>
+
+    <!-- Danh sách địa chỉ -->
+    <div class="px-4 mt-3 space-y-3">
+        <template x-if="loading">
+            <div class="bg-white rounded-2xl p-8 text-center border border-slate-200">
+                <div class="w-6 h-6 border-2 border-[#1A2536] border-t-transparent rounded-full animate-spin mx-auto"></div>
+                <p class="text-xs text-slate-500 mt-2">Đang tải sổ địa chỉ...</p>
+            </div>
+        </template>
+
+        <template x-if="!loading && filteredItems.length === 0">
+            <div class="bg-white rounded-2xl p-8 text-center border border-slate-200">
+                <p class="text-sm font-bold text-slate-700"
+                   x-text="searchQuery.trim() ? 'Không tìm thấy địa chỉ khớp từ khóa' : emptyTitle"></p>
+                <p class="text-xs text-slate-500 mt-1"
+                   x-text="searchQuery.trim() ? 'Thử tìm theo số điện thoại, tên đường hoặc tên phường/quận khác.' : 'Lưu sẵn địa chỉ giúp lên vận đơn chỉ mất 5 giây.'"></p>
+                <button type="button" @click="searchQuery.trim() ? (searchQuery = '') : openCreateModal()"
+                        class="mt-4 bg-[#1A2536] text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+                    <span x-text="searchQuery.trim() ? 'Xóa từ khóa tìm kiếm' : '+ Thêm địa chỉ đầu tiên'"></span>
+                </button>
+            </div>
+        </template>
+
+        <template x-for="item in filteredItems" :key="item.id">
+            <div class="bg-white rounded-2xl p-4 border shadow-2xs transition"
+                 :class="item.is_default ? 'border-[#FFD400] ring-1 ring-[#FFD400]' : 'border-slate-200'">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-sm font-extrabold text-[#1A2536]" x-text="item.contact_name"></span>
+                            <span x-show="item.label" x-text="item.label"
+                                  class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600"></span>
+                            <span x-show="item.is_default"
+                                  class="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-[#FFD400] text-[#1A2536]">
+                                Mặc định
+                            </span>
+                        </div>
+                        <p class="text-xs font-bold text-slate-600 mt-0.5" x-text="item.phone"></p>
+                    </div>
+
+                    <span x-show="item.province_code && item.ward_code"
+                          class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-500 shrink-0"
+                          x-text="item.province_code + '-' + item.ward_code"></span>
+                </div>
+
+                <p class="text-xs text-slate-700 mt-2 leading-relaxed">
+                    <span class="font-medium" x-text="item.street_address"></span>,
+                    <span class="font-semibold text-[#1A2536]" x-text="item.ward_name"></span>,
+                    <span class="font-semibold text-[#1A2536]" x-text="item.province_name"></span>
+                </p>
+
+                <p x-show="item.ward_note" x-text="item.ward_note"
+                   class="mt-1.5 text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100 line-clamp-2"></p>
+
+                <!-- Thanh hành động -->
+                <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <div>
+                        <button x-show="!item.is_default" type="button" @click="setDefault(item)"
+                                class="font-semibold text-sky-600 hover:underline">
+                            Đặt làm mặc định
+                        </button>
+                        <span x-show="item.is_default" class="text-[11px] font-medium text-slate-400">
+                            Ưu tiên khi tạo đơn
+                        </span>
+                    </div>
+
+                    <div class="flex items-center gap-4">
+                        <button type="button" @click="openEditModal(item)"
+                                class="font-bold text-slate-700 hover:text-[#1A2536]">
+                            Sửa
+                        </button>
+                        <button type="button" @click="removeItem(item)"
+                                class="font-semibold text-slate-500 hover:text-red-600">
+                            Xóa
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- MODAL THÊM / SỬA ĐỊA CHỈ (z-[70] đè trên thanh điều hướng z-50, chia 3 phần cố định Header / Body cuộn / Footer) -->
+    <div x-show="modalOpen" x-cloak
+         @keydown.escape.window="closeModal()"
+         class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[1px]">
+
+        <div @click.away="closeModal()"
+             class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
+
+            <!-- 1. Modal Header cố định -->
+            <div class="shrink-0 px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between bg-white">
+                <div>
+                    <h2 class="text-base font-extrabold text-[#1A2536]"
+                        x-text="editingId ? 'Cập nhật địa chỉ' : 'Thêm địa chỉ mới'"></h2>
+                    <p class="text-[11px] text-slate-500">Các trường có dấu <span class="text-red-500 font-bold">*</span> là bắt buộc</p>
+                </div>
+                <button type="button" @click="closeModal()"
+                        aria-label="Đóng"
+                        class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center shrink-0">
+                    ✕
+                </button>
+            </div>
+
+            <!-- 2. Thân Form cuộn độc lập -->
+            <div x-ref="modalBody" class="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
+
+                <!-- Loại địa chỉ (pickup / delivery / return) -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Phân loại địa chỉ</label>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button type="button" @click="form.type = 'pickup'"
+                                :class="form.type === 'pickup' ? 'border-[#1A2536] bg-[#1A2536] text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
+                                class="h-10 rounded-xl border text-xs font-bold transition">
+                            Lấy hàng
+                        </button>
+                        <button type="button" @click="form.type = 'delivery'"
+                                :class="form.type === 'delivery' ? 'border-[#1A2536] bg-[#1A2536] text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
+                                class="h-10 rounded-xl border text-xs font-bold transition">
+                            Người nhận
+                        </button>
+                        <button type="button" @click="form.type = 'return'"
+                                :class="form.type === 'return' ? 'border-[#1A2536] bg-[#1A2536] text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
+                                class="h-10 rounded-xl border text-xs font-bold transition">
+                            Hoàn hàng
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tên gợi nhớ -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Tên gợi nhớ (tùy chọn)</label>
+                    <input type="text" x-model="form.label"
+                           @blur="validateField('label')" @input="if(errors.label) validateField('label')"
+                           placeholder="VD: Kho chính HCM, Khách sỉ Chị Lan..."
+                           :class="errors.label ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536]'"
+                           class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm text-slate-800 placeholder-slate-400 focus:outline-none">
+                    <p x-show="errors.label" x-text="errors.label" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                </div>
+
+                <!-- Họ tên & SĐT -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">
+                            Người liên hệ <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" x-ref="contactInput" x-model="form.contact_name"
+                               @blur="validateField('contact_name')" @input="if(errors.contact_name) validateField('contact_name')"
+                               placeholder="Họ và tên / Tên Shop"
+                               :class="errors.contact_name ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536]'"
+                               class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm text-slate-800 placeholder-slate-400 focus:outline-none">
+                        <p x-show="errors.contact_name" x-text="errors.contact_name" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">
+                            Số điện thoại <span class="text-red-500">*</span>
+                        </label>
+                        <input type="tel" x-ref="phoneInput" x-model="form.phone"
+                               @blur="validateField('phone')" @input="if(errors.phone) validateField('phone')"
+                               placeholder="0901234567"
+                               :class="errors.phone ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536]'"
+                               class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm text-slate-800 placeholder-slate-400 focus:outline-none">
+                        <p x-show="errors.phone" x-text="errors.phone" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                    </div>
+                </div>
+
+                <!-- LIVE SEARCH 1: Tỉnh / Thành phố -->
+                <div class="relative" @click.away="closeProvinceDropdown()">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                        Tỉnh / Thành phố <span class="text-red-500">*</span>
+                    </label>
+                    <div class="flex items-center h-11 px-3.5 rounded-xl border bg-white transition"
+                         :class="errors.province_code ? 'border-red-400 ring-2 ring-red-100' : (provinceDropdownOpen ? 'border-[#1A2536] ring-2 ring-slate-100' : 'border-slate-300')">
+                        <svg class="w-4 h-4 text-slate-400 mr-2 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                        </svg>
+                        <input type="text" x-ref="provinceInput" x-model="provinceQuery"
+                               @focus="provinceDropdownOpen = true"
+                               @input="onProvinceSearchInput()"
+                               placeholder="Gõ tìm Tỉnh / Thành phố (VD: Ho Chi Minh, Ha Noi)..."
+                               autocomplete="off"
+                               class="w-full text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none">
+                        <button type="button" x-show="provinceQuery" x-cloak @click="clearProvince()"
+                                class="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-500 flex items-center justify-center shrink-0 ml-1">
+                            ✕
+                        </button>
+                    </div>
+                    <p x-show="errors.province_code" x-text="errors.province_code" class="text-[11px] font-medium text-red-500 mt-1"></p>
+
+                    <!-- Dropdown gợi ý Tỉnh / Thành phố -->
+                    <div x-show="provinceDropdownOpen" x-cloak
+                         class="mt-1 w-full max-h-48 overflow-y-auto rounded-xl bg-white border border-slate-300 shadow-lg divide-y divide-slate-100">
+                        <template x-if="filteredProvinces.length === 0">
+                            <div class="px-3.5 py-3 text-xs text-slate-500 text-center">
+                                Không tìm thấy Tỉnh/Thành phố phù hợp
+                            </div>
+                        </template>
+                        <template x-for="p in filteredProvinces" :key="p.code">
+                            <button type="button" @click="selectProvince(p)"
+                                    :class="form.province_code === p.code ? 'bg-amber-50 font-bold text-[#1A2536]' : 'text-slate-700 hover:bg-slate-50'"
+                                    class="w-full px-3.5 py-2.5 text-left text-xs flex items-center justify-between transition">
+                                <span x-text="p.name"></span>
+                                <span class="text-[10px] font-mono text-slate-400" x-text="'Mã ' + p.code"></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- LIVE SEARCH 2: Phường / Xã (mới & tự động tra cứu tên phường/quận cũ) -->
+                <div class="relative" @click.away="closeWardDropdown()">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                        Phường / Xã (mới) <span class="text-red-500">*</span>
+                        <span class="font-normal text-slate-400">— gõ tên mới hoặc quận/phường cũ</span>
+                    </label>
+                    <div class="flex items-center h-11 px-3.5 rounded-xl border transition"
+                         :class="!form.province_code ? 'bg-slate-100 border-slate-200 opacity-70' : (errors.ward_code ? 'bg-white border-red-400 ring-2 ring-red-100' : (wardDropdownOpen ? 'bg-white border-[#1A2536] ring-2 ring-slate-100' : 'bg-white border-slate-300'))">
+                        <svg class="w-4 h-4 text-slate-400 mr-2 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+                        </svg>
+                        <input type="text" x-ref="wardInput" x-model="wardQuery"
+                               :disabled="!form.province_code"
+                               @focus="if(form.province_code) wardDropdownOpen = true"
+                               @input="onWardSearchInput()"
+                               :placeholder="form.province_code ? 'Gõ tên phường/xã mới hoặc tên cũ để lọc...' : 'Chọn Tỉnh/Thành phố trước'"
+                               autocomplete="off"
+                               class="w-full text-sm font-medium text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none disabled:cursor-not-allowed">
+                        <button type="button" x-show="wardQuery && form.province_code" x-cloak @click="clearWard()"
+                                class="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-500 flex items-center justify-center shrink-0 ml-1">
+                            ✕
+                        </button>
+                    </div>
+                    <p x-show="errors.ward_code" x-text="errors.ward_code" class="text-[11px] font-medium text-red-500 mt-1"></p>
+
+                    <!-- Dropdown gợi ý Phường / Xã -->
+                    <div x-show="wardDropdownOpen && form.province_code" x-cloak
+                         class="mt-1 w-full max-h-56 overflow-y-auto rounded-xl bg-white border border-slate-300 shadow-lg divide-y divide-slate-100">
+                        <template x-if="filteredWards.length === 0">
+                            <div class="px-3.5 py-3 text-xs text-slate-500 text-center">
+                                Không tìm thấy Phường/Xã khớp từ khóa "<span class="font-semibold" x-text="wardQuery"></span>"
+                            </div>
+                        </template>
+                        <template x-for="w in filteredWards.slice(0, 60)" :key="w.code">
+                            <button type="button" @click="selectWard(w)"
+                                    :class="form.ward_code === w.code ? 'bg-amber-50' : 'hover:bg-slate-50'"
+                                    class="w-full px-3.5 py-2.5 text-left transition block">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs font-bold text-[#1A2536]" x-text="w.name"></span>
+                                    <span class="text-[10px] font-mono text-slate-400 shrink-0" x-text="w.code"></span>
+                                </div>
+                                <p x-show="w.note || w.old_keywords"
+                                   class="text-[11px] text-slate-500 mt-0.5 line-clamp-2"
+                                   x-text="w.note ? w.note : ('Khu vực cũ: ' + w.old_keywords)"></p>
+                            </button>
+                        </template>
+                        <div x-show="filteredWards.length > 60"
+                             class="px-3.5 py-2 text-[11px] text-slate-400 bg-slate-50 text-center">
+                            Đang hiện 60/<span x-text="filteredWards.length"></span> kết quả — gõ thêm từ khóa để thu hẹp
+                        </div>
+                    </div>
+
+                    <!-- Hiển thị ghi chú sáp nhập của phường/xã đã chọn -->
+                    <div x-show="form.ward_note && !wardDropdownOpen" x-cloak
+                         class="mt-1.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                        <span class="font-bold">Thông tin sáp nhập:</span>
+                        <span x-text="form.ward_note"></span>
+                    </div>
+                </div>
+
+                <!-- Số nhà, tên đường -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                        Số nhà, tên đường <span class="text-red-500">*</span>
+                    </label>
+                    <input type="text" x-ref="streetInput" x-model="form.street_address"
+                           @blur="validateField('street_address')" @input="if(errors.street_address) validateField('street_address')"
+                           placeholder="VD: 123 Nguyễn Văn Trỗi, Tòa nhà..."
+                           :class="errors.street_address ? 'border-red-400 ring-2 ring-red-100' : 'border-slate-300 focus:border-[#1A2536]'"
+                           class="w-full h-11 px-3.5 rounded-xl border bg-white text-sm text-slate-800 placeholder-slate-400 focus:outline-none">
+                    <p x-show="errors.street_address" x-text="errors.street_address" class="text-[11px] font-medium text-red-500 mt-1"></p>
+                </div>
+
+                <!-- Đặt mặc định -->
+                <label class="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+                    <input type="checkbox" x-model="form.is_default"
+                           class="w-4 h-4 rounded border-slate-300 text-[#1A2536] focus:ring-0">
+                    <span class="text-xs font-semibold text-slate-700">Đặt làm địa chỉ mặc định</span>
+                </label>
+
+                <!-- Cảnh báo trùng địa chỉ -->
+                <div x-show="duplicateWarning" x-cloak
+                     class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">
+                    <span x-text="duplicateWarning"></span>
+                </div>
+
+                <!-- Lỗi chung từ Server -->
+                <div x-show="formError" x-cloak
+                     class="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-600"
+                     x-text="formError"></div>
+            </div>
+
+            <!-- 3. Modal Footer ghim cố định ở đáy (không bị thanh nav che) -->
+            <div class="shrink-0 px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] border-t border-slate-100 bg-white flex items-center gap-2.5">
+                <button type="button" @click="closeModal()"
+                        class="flex-1 h-11 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700 transition">
+                    Hủy
+                </button>
+                <button type="button" @click="saveAddress()" :disabled="saving"
+                        class="flex-1 h-11 rounded-xl bg-[#1A2536] hover:bg-[#24334a] active:scale-[0.99] text-white text-xs font-bold disabled:opacity-60 transition flex items-center justify-center gap-1.5">
+                    <span x-show="saving" x-cloak class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                    <span x-text="saving ? 'Đang lưu...' : (editingId ? 'Lưu thay đổi' : 'Lưu địa chỉ')"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function normalizeVi(str) {
+    if (!str) return '';
+    return str
+        .toString()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase()
+        .trim();
+}
+
+function addressBookApp() {
+    // Hỗ trợ di động 10 số (03/05/07/08/09) và máy bàn 11 số (02x)
+    const vnPhoneRegex = /^(0|\+84)(2[0-9]{9}|(3|5|7|8|9)[0-9]{8})$/;
+
+    return {
+        dvhcList: [],
+        items: [],
+        activeType: 'pickup',
+        searchQuery: '',
+        provinceQuery: '',
+        wardQuery: '',
+        provinceDropdownOpen: false,
+        wardDropdownOpen: false,
+        loading: true,
+        saving: false,
+        modalOpen: false,
+        editingId: null,
+        toastMsg: '',
+        formError: '',
+        duplicateWarning: '',
+        errors: {},
+        form: {
+            type: 'pickup',
+            label: '',
+            contact_name: '',
+            phone: '',
+            city_id: null,
+            province_code: '',
+            province_name: '',
+            district_name: '',
+            ward_code: '',
+            ward_name: '',
+            ward_note: '',
+            street_address: '',
+            partner_address_id: 0,
+            is_default: false,
+        },
+
+        async init() {
+            await Promise.all([this.loadDvhc(), this.loadAddresses()]);
+        },
+
+        async loadDvhc() {
+            try {
+                const res = await fetch('/static/data/dvhc_new.json');
+                if (res.ok) this.dvhcList = await res.json();
+            } catch (e) {
+                console.error('Lỗi tải danh mục ĐVHC:', e);
+            }
+        },
+
+        async loadAddresses() {
+            this.loading = true;
+            try {
+                const res = await fetch('/api/address-book');
+                if (res.ok) {
+                    const data = await res.json();
+                    this.items = data.items || [];
+                }
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        switchTab(type) {
+            this.activeType = type;
+        },
+
+        countByType(type) {
+            return this.items.filter(i => i.type === type).length;
+        },
+
+        get emptyTitle() {
+            if (this.activeType === 'pickup') return 'Chưa có điểm lấy hàng nào';
+            if (this.activeType === 'delivery') return 'Chưa có địa chỉ người nhận nào';
+            return 'Chưa có địa chỉ hoàn hàng nào';
+        },
+
+        get filteredItems() {
+            const q = normalizeVi(this.searchQuery);
+            return this.items.filter(item => {
+                if (item.type !== this.activeType) return false;
+                if (!q) return true;
+                const hay = normalizeVi(
+                    `${item.label} ${item.contact_name} ${item.phone} ${item.street_address} ${item.ward_name} ${item.province_name} ${item.ward_note || ''}`
+                );
+                return hay.includes(q);
+            });
+        },
+
+        get filteredProvinces() {
+            const q = normalizeVi(this.provinceQuery);
+            if (!q || (this.form.province_code && normalizeVi(this.form.province_name) === q)) {
+                return this.dvhcList;
+            }
+            return this.dvhcList.filter(p =>
+                normalizeVi(p.name).includes(q) || p.code.includes(q)
+            );
+        },
+
+        get currentProvince() {
+            return this.dvhcList.find(p => p.code === this.form.province_code) || null;
+        },
+
+        get filteredWards() {
+            const prov = this.currentProvince;
+            if (!prov) return [];
+            const q = normalizeVi(this.wardQuery);
+            if (!q || (this.form.ward_code && normalizeVi(this.form.ward_name) === q)) {
+                return prov.wards;
+            }
+            return prov.wards.filter(w =>
+                normalizeVi(w.name).includes(q) ||
+                w.code.includes(q) ||
+                normalizeVi(w.old_keywords || '').includes(q) ||
+                normalizeVi(w.note || '').includes(q)
+            );
+        },
+
+        onProvinceSearchInput() {
+            this.provinceDropdownOpen = true;
+            if (this.form.province_code && normalizeVi(this.provinceQuery) !== normalizeVi(this.form.province_name)) {
+                this.form.province_code = '';
+                this.form.province_name = '';
+                this.form.city_id = null;
+                this.clearWard(false);
+            }
+        },
+
+        selectProvince(p) {
+            this.form.province_code = p.code;
+            this.form.province_name = p.name;
+            this.form.city_id = p.city_id;
+            this.provinceQuery = p.name;
+            this.provinceDropdownOpen = false;
+            delete this.errors.province_code;
+            this.clearWard(false);
+            this.$nextTick(() => this.$refs.wardInput?.focus());
+        },
+
+        clearProvince() {
+            this.provinceQuery = '';
+            this.form.province_code = '';
+            this.form.province_name = '';
+            this.form.city_id = null;
+            this.provinceDropdownOpen = true;
+            this.clearWard(false);
+            this.$nextTick(() => this.$refs.provinceInput?.focus());
+        },
+
+        closeProvinceDropdown() {
+            if (!this.provinceDropdownOpen) return;
+            this.provinceDropdownOpen = false;
+            if (this.form.province_code) {
+                this.provinceQuery = this.form.province_name;
+            } else {
+                this.provinceQuery = '';
+                this.validateField('province_code');
+            }
+        },
+
+        onWardSearchInput() {
+            this.wardDropdownOpen = true;
+            if (this.form.ward_code && normalizeVi(this.wardQuery) !== normalizeVi(this.form.ward_name)) {
+                this.form.ward_code = '';
+                this.form.ward_name = '';
+                this.form.ward_note = '';
+            }
+        },
+
+        selectWard(w) {
+            this.form.ward_code = w.code;
+            this.form.ward_name = w.name;
+            this.form.ward_note = w.note || '';
+            this.wardQuery = w.name;
+            this.wardDropdownOpen = false;
+            delete this.errors.ward_code;
+            this.$nextTick(() => this.$refs.streetInput?.focus());
+        },
+
+        clearWard(refocus = true) {
+            this.wardQuery = '';
+            this.form.ward_code = '';
+            this.form.ward_name = '';
+            this.form.ward_note = '';
+            if (refocus && this.form.province_code) {
+                this.wardDropdownOpen = true;
+                this.$nextTick(() => this.$refs.wardInput?.focus());
+            }
+        },
+
+        closeWardDropdown() {
+            if (!this.wardDropdownOpen) return;
+            this.wardDropdownOpen = false;
+            if (this.form.ward_code) {
+                this.wardQuery = this.form.ward_name;
+            } else {
+                this.wardQuery = '';
+                if (this.form.province_code) this.validateField('ward_code');
+            }
+        },
+
+        validateField(field) {
+            if (field === 'label') {
+                const v = (this.form.label || '').trim();
+                if (v.length > 60) {
+                    this.errors.label = 'Tên gợi nhớ tối đa 60 ký tự.';
+                    return false;
+                }
+                delete this.errors.label;
+                return true;
+            }
+
+            if (field === 'contact_name') {
+                const v = (this.form.contact_name || '').trim();
+                if (!v) {
+                    this.errors.contact_name = 'Vui lòng nhập họ tên người liên hệ.';
+                    return false;
+                }
+                if (v.length < 2) {
+                    this.errors.contact_name = 'Tên người liên hệ phải có ít nhất 2 ký tự.';
+                    return false;
+                }
+                if (v.length > 120) {
+                    this.errors.contact_name = 'Tên người liên hệ tối đa 120 ký tự.';
+                    return false;
+                }
+                delete this.errors.contact_name;
+                return true;
+            }
+
+            if (field === 'phone') {
+                const cleaned = (this.form.phone || '').replace(/[\s.\-()]/g, '');
+                if (!cleaned) {
+                    this.errors.phone = 'Vui lòng nhập số điện thoại.';
+                    return false;
+                }
+                if (!vnPhoneRegex.test(cleaned)) {
+                    this.errors.phone = 'SĐT không hợp lệ (VD: 0901234567 hoặc 02838123456).';
+                    return false;
+                }
+                this.form.phone = cleaned;
+                delete this.errors.phone;
+                return true;
+            }
+
+            if (field === 'province_code') {
+                if (!this.form.province_code) {
+                    this.errors.province_code = 'Vui lòng chọn Tỉnh / Thành phố.';
+                    return false;
+                }
+                delete this.errors.province_code;
+                return true;
+            }
+
+            if (field === 'ward_code') {
+                if (!this.form.ward_code) {
+                    this.errors.ward_code = 'Vui lòng chọn Phường / Xã.';
+                    return false;
+                }
+                delete this.errors.ward_code;
+                return true;
+            }
+
+            if (field === 'street_address') {
+                const v = (this.form.street_address || '').trim();
+                if (!v) {
+                    this.errors.street_address = 'Vui lòng nhập số nhà, tên đường.';
+                    return false;
+                }
+                if (v.length < 4) {
+                    this.errors.street_address = 'Địa chỉ chi tiết quá ngắn (tối thiểu 4 ký tự).';
+                    return false;
+                }
+                if (v.length > 255) {
+                    this.errors.street_address = 'Địa chỉ chi tiết tối đa 255 ký tự.';
+                    return false;
+                }
+                delete this.errors.street_address;
+                return true;
+            }
+
+            return true;
+        },
+
+        validateAll() {
+            const fields = ['label', 'contact_name', 'phone', 'province_code', 'ward_code', 'street_address'];
+            const results = fields.map(f => this.validateField(f));
+            const firstInvalidIdx = results.findIndex(ok => !ok);
+            if (firstInvalidIdx !== -1) {
+                const firstField = fields[firstInvalidIdx];
+                const refMap = {
+                    contact_name: 'contactInput',
+                    phone: 'phoneInput',
+                    province_code: 'provinceInput',
+                    ward_code: 'wardInput',
+                    street_address: 'streetInput',
+                };
+                const targetRef = refMap[firstField];
+                if (targetRef && this.$refs[targetRef]) {
+                    this.$refs[targetRef].focus();
+                }
+                return false;
+            }
+            return true;
+        },
+
+        openCreateModal() {
+            this.editingId = null;
+            this.errors = {};
+            this.formError = '';
+            this.duplicateWarning = '';
+            this.provinceQuery = '';
+            this.wardQuery = '';
+            this.provinceDropdownOpen = false;
+            this.wardDropdownOpen = false;
+            this.form = {
+                type: this.activeType,
+                label: '',
+                contact_name: '',
+                phone: '',
+                city_id: null,
+                province_code: '',
+                province_name: '',
+                district_name: '',
+                ward_code: '',
+                ward_name: '',
+                ward_note: '',
+                street_address: '',
+                partner_address_id: 0,
+                is_default: this.countByType(this.activeType) === 0,
+            };
+            this.modalOpen = true;
+            document.body.classList.add('overflow-hidden');
+            this.$nextTick(() => {
+                if (this.$refs.modalBody) this.$refs.modalBody.scrollTop = 0;
+            });
+        },
+
+        openEditModal(item) {
+            this.editingId = item.id;
+            this.errors = {};
+            this.formError = '';
+            this.duplicateWarning = '';
+            this.provinceQuery = item.province_name || '';
+            this.wardQuery = item.ward_name || '';
+            this.provinceDropdownOpen = false;
+            this.wardDropdownOpen = false;
+            this.form = {
+                type: item.type,
+                label: item.label || '',
+                contact_name: item.contact_name,
+                phone: item.phone,
+                city_id: item.city_id || null,
+                province_code: item.province_code || '',
+                province_name: item.province_name || '',
+                district_name: item.district_name || '',
+                ward_code: item.ward_code || '',
+                ward_name: item.ward_name || '',
+                ward_note: item.ward_note || '',
+                street_address: item.street_address,
+                partner_address_id: item.partner_address_id || 0,
+                is_default: !!item.is_default,
+            };
+            this.modalOpen = true;
+            document.body.classList.add('overflow-hidden');
+            this.$nextTick(() => {
+                if (this.$refs.modalBody) this.$refs.modalBody.scrollTop = 0;
+            });
+        },
+
+        closeModal() {
+            this.modalOpen = false;
+            this.provinceDropdownOpen = false;
+            this.wardDropdownOpen = false;
+            document.body.classList.remove('overflow-hidden');
+        },
+
+        async saveAddress() {
+            this.formError = '';
+            this.duplicateWarning = '';
+            this.form.label = (this.form.label || '').trim();
+            this.form.contact_name = (this.form.contact_name || '').trim();
+            this.form.street_address = (this.form.street_address || '').trim();
+
+            if (!this.validateAll()) return;
+
+            // Cảnh báo nếu trùng địa chỉ đã có trong cùng nhóm
+            if (!this.editingId) {
+                const isDup = this.items.some(it =>
+                    it.type === this.form.type &&
+                    it.phone === this.form.phone &&
+                    it.province_code === this.form.province_code &&
+                    it.ward_code === this.form.ward_code &&
+                    normalizeVi(it.street_address) === normalizeVi(this.form.street_address)
+                );
+                if (isDup && !this._confirmedDup) {
+                    this._confirmedDup = true;
+                    this.duplicateWarning = 'Địa chỉ này đã tồn tại trong sổ. Bấm "Lưu địa chỉ" lần nữa nếu bạn vẫn muốn tạo bản sao.';
+                    return;
+                }
+            }
+            this._confirmedDup = false;
+
+            this.saving = true;
+            try {
+                const url = this.editingId ? `/api/address-book/${this.editingId}` : '/api/address-book';
+                const method = this.editingId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.form),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.formError = data.detail || 'Không thể lưu địa chỉ.';
+                    return;
+                }
+                this.activeType = this.form.type;
+                this.closeModal();
+                await this.loadAddresses();
+                this.showToast(this.editingId ? 'Đã cập nhật địa chỉ!' : 'Đã thêm địa chỉ mới!');
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async setDefault(item) {
+            const res = await fetch(`/api/address-book/${item.id}/default`, { method: 'POST' });
+            if (res.ok) {
+                await this.loadAddresses();
+                this.showToast('Đã đặt làm địa chỉ mặc định.');
+            }
+        },
+
+        async removeItem(item) {
+            if (!confirm(`Xóa địa chỉ của "${item.contact_name}"?`)) return;
+            const res = await fetch(`/api/address-book/${item.id}`, { method: 'DELETE' });
+            if (res.ok) {
+                await this.loadAddresses();
+                this.showToast('Đã xóa địa chỉ.');
+            }
+        },
+
+        showToast(msg) {
+            this.toastMsg = msg;
+            setTimeout(() => { this.toastMsg = ''; }, 3000);
+        }
+    };
+}
+</script>
+{% endblock %}

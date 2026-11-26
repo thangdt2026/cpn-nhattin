@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+{% block title %}Cài đặt tài khoản - TL Logistics{% endblock %}
+
+{% block content %}
+{% set cfg = pricing | default({
+    'volumetric_divisor': 5000,
+    'base_weight_kg': 10,
+    'round_step_kg': 0.5,
+    'noi_tinh_base': 45000, 'noi_tinh_step': 3000,
+    'noi_mien_1_base': 50000, 'noi_mien_1_step': 3500,
+    'noi_mien_2_base': 55000, 'noi_mien_2_step': 3500,
+    'can_mien_1_base': 60000, 'can_mien_1_step': 4000,
+    'can_mien_2_base': 65000, 'can_mien_2_step': 4000,
+    'lien_mien_1_base': 70000, 'lien_mien_1_step': 4000,
+    'lien_mien_2_base': 75000, 'lien_mien_2_step': 5000,
+    'suburban_surcharge_pct': 10,
+    'cod_free_limit': 10000000,
+    'cod_fee_pct': 0.3,
+    'insurance_fee_pct': 0.5,
+    'insurance_min_fee': 5000,
+    'return_doc_fee': 15000
+}, true) %}
+
+<div x-data="shopSettingsApp()" x-init="init()" class="pb-10">
+
+    <!-- 1. HEADER VÀNG CHỦ ĐẠO -->
+    <div class="bg-[#FFD400] pt-5 pb-12 px-4 rounded-b-[32px]">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <a href="/"
+                   class="w-9 h-9 rounded-full bg-white/80 hover:bg-white flex items-center justify-center text-[#1A2536] transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </a>
+                <div>
+                    <h1 class="text-lg font-extrabold text-[#1A2536] leading-tight">Cài đặt Shop</h1>
+                    <p class="text-xs font-medium text-[#1A2536]/80">Tài khoản nhận COD & Thiết lập lên đơn</p>
+                </div>
+            </div>
+
+            <button type="button" @click="logout()"
+                    class="inline-flex items-center gap-1.5 bg-white/85 hover:bg-white text-slate-700 text-xs font-semibold px-3 py-2 rounded-full border border-white transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                </svg>
+                <span>Đăng xuất</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. THẺ THÔNG TIN TÀI KHOẢN TÓM TẮT -->
+    <div class="px-4 -mt-7">
+        <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.05)] border border-slate-100 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-12 h-12 rounded-2xl bg-[#1A2536] text-[#FFD400] font-extrabold text-lg flex items-center justify-center shrink-0">
+                    <span x-text="(profileForm.full_name || email || 'S').charAt(0).toUpperCase()"></span>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-sm font-extrabold text-[#1A2536] truncate" x-text="profileForm.full_name || 'Chủ Shop'"></h2>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 shrink-0"
+                              x-text="roleLabel"></span>
+                    </div>
+                    <p class="text-xs text-slate-500 truncate mt-0.5" x-text="email"></p>
+                </div>
+            </div>
+
+            <a href="/address-book"
+               class="shrink-0 text-xs font-bold text-[#1A2536] bg-slate-100 hover:bg-amber-100 px-3 py-2 rounded-xl transition">
+                Sổ địa chỉ
+            </a>
+        </div>
+    </div>
+
+    <!-- BANNER DÀNH RIÊNG CHO CHỦ APP (ADMIN) -->
+    {% if is_admin %}
+    <div class="px-4 mt-3">
+        <a href="/admin"
+           class="bg-[#1A2536] hover:bg-[#24334a] text-white rounded-2xl p-3.5 shadow-sm flex items-center justify-between transition">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-[#FFD400] text-[#1A2536] flex items-center justify-center font-black text-sm shrink-0">
+                    ★
+                </div>
+                <div>
+                    <p class="text-xs font-extrabold text-[#FFD400]">Khu vực Quản trị Chủ App</p>
+                    <p class="text-[11px] text-slate-300 mt-0.5">Chỉnh sửa Bảng giá Tiết kiệm & Kết nối API Nhất Tín</p>
+                </div>
+            </div>
+            <span class="text-xs font-extrabold bg-white/10 px-2.5 py-1.5 rounded-xl">Mở →</span>
+        </a>
+    </div>
+    {% endif %}
+
+    <!-- THÔNG BÁO TOAST -->
+    <div x-show="toast.show" x-cloak class="px-4 mt-3">
+        <div class="p-3 rounded-xl text-xs font-semibold border flex items-center justify-between gap-2"
+             :class="toast.type === 'error' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'">
+            <span x-text="toast.message"></span>
+            <button type="button" @click="toast.show = false" class="font-bold px-1">✕</button>
+        </div>
+    </div>
+
+    <!-- 3. THANH CHUYỂN TAB -->
+    <div class="px-4 mt-4">
+        <div class="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-2xl text-xs font-bold">
+            <button type="button" @click="activeTab = 'shop'"
+                    class="py-2.5 px-2 rounded-xl transition text-center"
+                    :class="activeTab === 'shop' ? 'bg-white text-[#1A2536] shadow-xs' : 'text-slate-600'">
+                Shop & COD
+            </button>
+            <button type="button" @click="activeTab = 'defaults'"
+                    class="py-2.5 px-2 rounded-xl transition text-center"
+                    :class="activeTab === 'defaults' ? 'bg-white text-[#1A2536] shadow-xs' : 'text-slate-600'">
+                Mặc định đơn
+            </button>
+            <button type="button" @click="activeTab = 'tariff'"
+                    class="py-2.5 px-2 rounded-xl transition text-center"
+                    :class="activeTab === 'tariff' ? 'bg-white text-[#1A2536] shadow-xs' : 'text-slate-600'">
+                Bảng giá cước
+            </button>
+        </div>
+    </div>
+
+    <!-- TAB 1: HỒ SƠ SHOP & TÀI KHOẢN NHẬN COD -->
+    <div x-show="activeTab === 'shop'" class="px-4 mt-3.5">
+        <form @submit.prevent="saveProfileSettings()"
+              class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-3.5">
+            <div>
+                <h3 class="text-sm font-extrabold text-[#1A2536]">Thông tin Shop / Người gửi</h3>
+                <p class="text-[11px] text-slate-500">Hiển thị mặc định trên phiếu gửi hàng</p>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Tên Shop / Họ và tên *</label>
+                <input type="text" x-model="profileForm.full_name" required
+                       class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:border-[#1A2536]">
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Số điện thoại liên hệ</label>
+                <input type="tel" x-model="profileForm.phone" placeholder="VD: 0901234567"
+                       class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:border-[#1A2536]">
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Tên công ty / Hộ kinh doanh (nếu có)</label>
+                <input type="text" x-model="profileForm.company_name" placeholder="Nhập tên công ty hoặc cửa hàng"
+                       class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:border-[#1A2536]">
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 space-y-3">
+                <div>
+                    <h3 class="text-sm font-extrabold text-[#1A2536]">Tài khoản nhận tiền thu hộ (COD)</h3>
+                    <p class="text-[11px] text-slate-500">Dùng để đối soát và chuyển khoản tiền COD định kỳ</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Ngân hàng</label>
+                    <input type="text" x-model="profileForm.bank_name" placeholder="VD: Vietcombank, ACB, Techcombank, MB..."
+                           class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:border-[#1A2536]">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Số tài khoản</label>
+                    <input type="text" inputmode="numeric" x-model="profileForm.bank_account_number" placeholder="Nhập số tài khoản nhận tiền"
+                           class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:border-[#1A2536]">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tên chủ tài khoản (Không dấu)</label>
+                    <input type="text" x-model="profileForm.bank_account_holder" placeholder="VD: NGUYEN VAN A"
+                           class="w-full px-3 py-2.5 text-sm uppercase rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:border-[#1A2536]">
+                </div>
+            </div>
+
+            <button type="submit" :disabled="savingProfile"
+                    class="w-full bg-[#FFD400] hover:bg-[#f2c900] disabled:opacity-60 text-[#1A2536] font-bold text-sm py-3.5 rounded-xl transition">
+                <span x-text="savingProfile ? 'Đang lưu...' : 'Lưu thông tin Shop & COD'"></span>
+            </button>
+        </form>
+    </div>
+
+    <!-- TAB 2: THIẾT LẬP MẶC ĐỊNH KHI LÊN ĐƠN -->
+    <div x-show="activeTab === 'defaults'" x-cloak class="px-4 mt-3.5">
+        <form @submit.prevent="saveProfileSettings()"
+              class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-3.5">
+            <div>
+                <h3 class="text-sm font-extrabold text-[#1A2536]">Thiết lập lên đơn nhanh</h3>
+                <p class="text-[11px] text-slate-500">Tự động điền sẵn khi bạn tạo vận đơn mới</p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-extrabold text-amber-900">Dịch vụ vận chuyển áp dụng</p>
+                    <p class="text-[11px] text-amber-700 mt-0.5">Quy đổi: Dài × Rộng × Cao / {{ cfg.volumetric_divisor }}</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-lg bg-[#1A2536] text-[#FFD400] text-xs font-extrabold">Tiết kiệm</span>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Hình thức thanh toán cước mặc định</label>
+                <select x-model.number="profileForm.default_order_settings.payment_method_id"
+                        class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:border-[#1A2536]">
+                    <template x-for="pm in masterData.payment_methods" :key="pm.payment_method_id">
+                        <option :value="pm.payment_method_id" x-text="pm.name"></option>
+                    </template>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Loại hàng hóa mặc định</label>
+                <select x-model.number="profileForm.default_order_settings.cargo_type_id"
+                        class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:border-[#1A2536]">
+                    <template x-for="ct in masterData.cargo_types" :key="ct.cargo_type_id">
+                        <option :value="ct.cargo_type_id" x-text="ct.name"></option>
+                    </template>
+                </select>
+            </div>
+
+            <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
+                <div>
+                    <div class="text-xs font-bold text-[#1A2536]">Thu hồi chứng từ mặc định</div>
+                    <div class="text-[11px] text-slate-500">Phụ phí {{ "{:,.0f}".format(cfg.return_doc_fee) }}đ / vận đơn</div>
+                </div>
+                <input type="checkbox"
+                       :checked="profileForm.default_order_settings.is_return_doc === 1"
+                       @change="profileForm.default_order_settings.is_return_doc = $event.target.checked ? 1 : 0"
+                       class="w-4 h-4 accent-[#1A2536]">
+            </label>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Ghi chú giao hàng mặc định</label>
+                <textarea rows="2" x-model="profileForm.default_order_settings.default_note"
+                          placeholder="VD: Cho xem hàng, không cho thử. Gọi trước khi giao..."
+                          class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:border-[#1A2536]"></textarea>
+            </div>
+
+            <button type="submit" :disabled="savingProfile"
+                    class="w-full bg-[#1A2536] hover:bg-[#25344b] disabled:opacity-60 text-white font-bold text-sm py-3.5 rounded-xl transition">
+                <span x-text="savingProfile ? 'Đang lưu...' : 'Lưu thiết lập mặc định'"></span>
+            </button>
+        </form>
+    </div>
+
+    <!-- TAB 3: BẢNG GIÁ CƯỚC ÁP DỤNG (MINH BẠCH CHO SHOP) -->
+    <div x-show="activeTab === 'tariff'" x-cloak class="px-4 mt-3.5 space-y-3">
+        <div class="bg-white rounded-2xl p-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-slate-100 space-y-3">
+            <div>
+                <h3 class="text-sm font-extrabold text-[#1A2536]">Bảng giá Dịch vụ Tiết kiệm</h3>
+                <p class="text-[11px] text-slate-500">Quy đổi: Dài × Rộng × Cao / {{ cfg.volumetric_divisor }} (kg). Trên {{ cfg.base_weight_kg }}kg làm tròn {{ cfg.round_step_kg }}kg.</p>
+            </div>
+
+            <div class="overflow-hidden rounded-xl border border-slate-200">
+                <table class="w-full text-xs">
+                    <thead class="bg-slate-100 text-slate-700 font-bold">
+                        <tr>
+                            <th class="py-2 px-3 text-left">Tuyến giao nhận</th>
+                            <th class="py-2 px-3 text-right">Đến {{ cfg.base_weight_kg | int }}kg</th>
+                            <th class="py-2 px-3 text-right">+1kg tiếp</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <tr><td class="py-2 px-3 font-semibold">Nội Tỉnh</td><td class="py-2 px-3 text-right font-bold">{{ "{:,.0f}".format(cfg.noi_tinh_base) }}đ</td><td class="py-2 px-3 text-right">+{{ "{:,.0f}".format(cfg.noi_tinh_step) }}đ</td></tr>
+                        <tr><td class="py-2 px-3 font-semibold">Nội Miền 1</td><td class="py-2 px-3 text-right font-bold">{{ "{:,.0f}".format(cfg.noi_mien_1_base) }}đ</td><td class="py-2 px-3 text-right">+{{ "{:,.0f}".format(cfg.noi_mien_1_step) }}đ</td></tr>
+                        <tr><td class="py-2 px-3 font-semibold">Nội Miền 2</td><td class="py-2 px-3 text-right font-bold">{{ "{:,.0f}".format(cfg.noi_mien_2_base) }}đ</td><td class="py-2 px-3 text-right">+{{ "{:,.0f}".format(cfg.noi_mien_2_step) }}đ</td></tr>
+                        <tr><td class="py-2 px-3 font-semibold">Cận Miền 1</td><td class="py-2 px-3 text-right font-bold">{{ "{:,.0f}".format(cfg.can_mien_1_base) }}đ</td><td class="py-2 px-3 text-right">+{{ "{:,.0f}".format(cfg.can_mien_1_step) }}đ</td></tr>
+                        <tr><td class="py-2 px-3 font-semibold">Cận Miền 2</td><td class="py-2 px-3 text-right font-bold">{{ "{:,.0f}".format(cfg.can_mien_2_base) }}đ</td><td class="py-2 px-3 text-right">+{{ "{:,.0f}".format(cfg.can_mien_2_step) }}đ</td></tr>
+                        <tr><td class="py-2 px-3 font-semibold">Liên Miền 1</td><td class="py-2 px-3 text-right font-bold">{{ "{:,.0f}".format(cfg.lien_mien_1_base) }}đ</td><td class="py-2 px-3 text-right">+{{ "{:,.0f}".format(cfg.lien_mien_1_step) }}đ</td></tr>
+                        <tr><td class="py-2 px-3 font-semibold">Liên Miền 2</td><td class="py-2 px-3 text-right font-bold">{{ "{:,.0f}".format(cfg.lien_mien_2_base) }}đ</td><td class="py-2 px-3 text-right">+{{ "{:,.0f}".format(cfg.lien_mien_2_step) }}đ</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="text-[11px] text-slate-600 space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+                <p>• <strong>Ngoại thành (Xã):</strong> Cộng thêm <strong>{{ cfg.suburban_surcharge_pct }}%</strong> giá cước chính.</p>
+                <p>• <strong>Phí thu hộ COD:</strong> Miễn phí đến <strong>{{ "{:,.0f}".format(cfg.cod_free_limit) }}đ</strong>; vượt mức tính <strong>{{ cfg.cod_fee_pct }}%</strong> tổng tiền COD.</p>
+                <p>• <strong>Bảo hiểm khai giá:</strong> <strong>{{ cfg.insurance_fee_pct }}%</strong> giá trị khai giá (tối thiểu {{ "{:,.0f}".format(cfg.insurance_min_fee) }}đ).</p>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function shopSettingsApp() {
+    return {
+        activeTab: 'shop',
+        email: '',
+        roleLabel: 'Chủ Shop',
+        savingProfile: false,
+        toast: { show: false, type: 'success', message: '' },
+
+        profileForm: {
+            full_name: '',
+            phone: '',
+            company_name: '',
+            bank_name: '',
+            bank_account_number: '',
+            bank_account_holder: '',
+            default_order_settings: {
+                service_id: 91,
+                payment_method_id: 10,
+                cargo_type_id: 2,
+                is_return_doc: 0,
+                is_installation: 0,
+                default_note: ''
+            }
+        },
+
+        masterData: {
+            payment_methods: [],
+            cargo_types: []
+        },
+
+        showToast(message, type = 'success') {
+            this.toast = { show: true, type, message };
+            setTimeout(() => { this.toast.show = false; }, 4500);
+        },
+
+        async init() {
+            await Promise.all([
+                this.loadMasterData(),
+                this.loadProfileSettings()
+            ]);
+        },
+
+        async loadMasterData() {
+            try {
+                const res = await fetch('/api/master-data');
+                if (res.ok) this.masterData = await res.json();
+            } catch (e) {}
+        },
+
+        async loadProfileSettings() {
+            try {
+                const res = await fetch('/api/settings/profile');
+                if (!res.ok) return;
+                const data = await res.json();
+                this.email = data.email || '';
+                const p = data.profile || {};
+                const roleMap = { owner: 'Chủ Shop', staff: 'Nhân viên', shipper: 'Bưu tá', admin: 'Chủ App' };
+                this.roleLabel = roleMap[p.role] || 'Chủ Shop';
+
+                this.profileForm.full_name = p.full_name || '';
+                this.profileForm.phone = p.phone || '';
+                this.profileForm.company_name = p.company_name || '';
+                this.profileForm.bank_name = p.bank_name || '';
+                this.profileForm.bank_account_number = p.bank_account_number || '';
+                this.profileForm.bank_account_holder = p.bank_account_holder || '';
+                if (p.default_order_settings) {
+                    this.profileForm.default_order_settings = Object.assign(
+                        {},
+                        this.profileForm.default_order_settings,
+                        p.default_order_settings,
+                        { service_id: 91 }
+                    );
+                }
+            } catch (e) {}
+        },
+
+        async saveProfileSettings() {
+            this.savingProfile = true;
+            try {
+                const res = await fetch('/api/settings/profile', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.profileForm)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.showToast(data.detail || 'Không thể lưu thông tin.', 'error');
+                } else {
+                    this.showToast(data.message || 'Đã lưu cài đặt thành công.');
+                }
+            } catch (e) {
+                this.showToast('Lỗi kết nối máy chủ.', 'error');
+            } finally {
+                this.savingProfile = false;
+            }
+        },
+
+        async logout() {
+            try {
+                const res = await fetch('/auth/logout', { method: 'POST' });
+                if (res.status === 405) {
+                    window.location.href = '/auth/logout';
+                    return;
+                }
+            } catch (e) {}
+            window.location.href = '/login';
+        }
+    };
+}
+</script>
+{% endblock %}

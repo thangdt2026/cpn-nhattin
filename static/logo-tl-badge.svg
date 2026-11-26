@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="ntGoldBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE81A" />
+      <stop offset="50%" stop-color="#FFD400" />
+      <stop offset="100%" stop-color="#F5B400" />
+    </linearGradient>
+    <linearGradient id="ntDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E242B" />
+      <stop offset="100%" stop-color="#0B0E11" />
+    </linearGradient>
+    <clipPath id="badgeClip">
+      <rect x="0" y="0" width="512" height="512" rx="112" ry="112" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#badgeClip)">
+    
+    <rect x="0" y="0" width="512" height="512" fill="url(#ntGoldBg)" />
+    
+    <path d="M0,0 L400,0 C275,98 148,160 0,215 Z" fill="#FFF36B" opacity="0.45" />
+    <path d="M512,345 C355,388 205,445 88,512 L512,512 Z" fill="#E09B00" opacity="0.32" />
+
+    
+    <path d="M 26 376
+             C 122 335, 236 305, 316 262
+             C 396 218, 422 162, 382 132
+             C 345 106, 275 112, 218 134
+             C 278 122, 342 124, 366 146
+             C 390 168, 368 212, 298 250
+             C 220 292, 114 328, 26 376 Z" fill="url(#ntDark)" />
+
+    
+    <path d="M 52 302 L 84 178 L 118 178 L 175 256 L 195 178 L 227 178 L 195 302 L 163 302 L 106 224 L 86 302 Z" fill="url(#ntDark)" />
+
+    
+    <path d="M 218 178 L 382 178 L 366 206 L 293 206 L 269 294 L 235 302 L 259 206 L 211 206 Z" fill="url(#ntDark)" />
+
+    
+    <path d="M 336 226 L 392 226 L 384 282 L 326 282 Z" fill="url(#ntDark)" />
+    <path d="M 304 226 L 336 226 L 334 234 L 310 234 Z" fill="url(#ntDark)" />
+    <path d="M 294 241 L 333 241 L 331 249 L 300 249 Z" fill="url(#ntDark)" />
+    <path d="M 286 256 L 330 256 L 328 264 L 292 264 Z" fill="url(#ntDark)" />
+    <path d="M 296 271 L 328 271 L 326 282 L 302 282 Z" fill="url(#ntDark)" />
+
+    
+    <path d="M 395 236 L 424 236 C 433 236, 439 242, 442 252 L 447 266 C 449 272, 448 282, 441 282 L 390 282 Z" fill="#FFD400" stroke="#11151A" stroke-width="4.5" stroke-linejoin="round" />
+    <path d="M 403 243 L 422 243 L 430 259 L 401 259 Z" fill="#11151A" />
+    <rect x="435" y="268" width="9" height="5" rx="2" fill="#11151A" />
+
+    
+    <circle cx="344" cy="284" r="12" fill="#11151A" />
+    <circle cx="344" cy="284" r="5" fill="#FFD400" />
+    <circle cx="422" cy="284" r="12" fill="#11151A" />
+    <circle cx="422" cy="284" r="5" fill="#FFD400" />
+
+    
+    <text x="332" y="346" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-style="italic" font-size="24" letter-spacing="6.5" fill="#11151A">LOGICTIS</text>
+  </g>
+</svg>
